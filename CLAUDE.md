@@ -1,0 +1,36 @@
+# chapters
+
+Interactive demo site for CHAPTERS, a fictional powdered-electrolyte sachet brand (one flavour: Cola). Built on the PRIMO playbook (`~/Projects/primo`, skill `interactive-product-site`).
+
+## Stack
+- Static HTML/CSS/JS, no build step. Three.js r170 (importmap `three` → `./vendor/three.module.min.js`), Lenis 1.1.13.
+- All local/offline: libs `vendor/`, fonts `fonts/` (Archivo variable wdth/wght, Archivo Black, Inter; OFL), photos `img/` (Unsplash; `<name>.jpg` desktop, `<name>-m.jpg` 9:16 mobile crop).
+- `sachet3d.js` = shared product module: `createSachet()` (pillow pouch, crimped seals, tear strip, foil inside, canvas label with gloss wordmark) and `createGlass()` (reflective shell + transmissive water, `setFill/setMix/setShatter`). Reuse it for shop/cart.
+- `main.js` = scene + scroll choreography; `snap.js` = one-gesture-per-stop snapping (ported from PRIMO).
+
+## Scroll story
+Sections carry `data-pose` / `data-pose-m` JSON; poses inherit from the previous section. Keys: camT camY camD lookX lookY offX | sx sy sz rx ry rz ss spin tear | pour mix fizz fill gs gx | burst drift gather | photo (0 studio, 1 run, 2 ultra, 3 swim, 4 work).
+Pose is exact when the section's centre is at the viewport centre (same rule as snap.js).
+
+## Commands
+- Run: `python3 -m http.server 5174` (5173 is PRIMO). Phone: http://<Mac LAN IP>:5174
+- Check JS: `node --check` is unavailable on this Mac (no node); test with Playwright in `/tmp/pwvenv` (`/tmp/chap/shots.py W H tag [indices]` screenshots every stop; set `chapters.settle = true` to skip pose damping).
+
+## Rules / gotchas
+- Transmission can't see other transmissive objects: the glass is a transparent Fresnel shell, the WATER is the transmissive mesh. Don't make the glass transmissive again.
+- Reflections come from the custom dark softbox `studioEnvironment()` in main.js; RoomEnvironment washed the liquid out grey.
+- Backdrop (studio + photos) is drawn inside WebGL so the water refracts it.
+- Keep reduced-motion, no-WebGL fallback, 390px mobile, zero console errors, no horizontal overflow.
+- CHAPTERS is fictional: keep the footer disclaimer; the join form sends nothing.
+- Long-form notes, decisions and history live in the vault (~/vault/chapters/), not here.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.

@@ -1,0 +1,4 @@
+/* Self-hosted from Google Fonts (SIL Open Font License): Archivo (variable wdth/wght), Archivo Black, Inter — latin subset */
+@font-face { font-family: 'Archivo'; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url(archivo-var.woff2) format('woff2'); }
+@font-face { font-family: 'Archivo Black'; font-style: normal; font-weight: 400; font-display: swap; src: url(archivo-black.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(inter-latin.woff2) format('woff2'); }

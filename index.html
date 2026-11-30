@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CHAPTERS — Electrolyte drink mix · Cola</title>
+  <meta name="description" content="CHAPTERS is a fictional electrolyte sachet brand — a design and interaction demo.">
+  <meta name="theme-color" content="#0b0909">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0909'/%3E%3Crect x='9' y='5' width='14' height='22' rx='2' fill='%23ff3d1f'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/archivo-black.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+  <script src="vendor/lenis.min.js" defer></script>
+  <script type="module" src="main.js"></script>
+  <script type="module" src="snap.js"></script>
+</head>
+<body>
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader-mark">CHAPTERS</div>
+    <div class="loader-bar"><span></span></div>
+  </div>
+
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+
+  <nav class="nav" id="nav">
+    <a class="brand" href="#top" aria-label="CHAPTERS home">CHAPTERS</a>
+    <div class="nav-links">
+      <a href="#story">Story</a>
+      <a href="#energy">Energy</a>
+      <a href="#inside">Inside</a>
+      <a href="#cola">Cola</a>
+    </div>
+    <a class="btn btn-primary btn-sm" href="#join">Early access</a>
+  </nav>
+
+  <nav class="snap-rail" aria-label="Story stops"></nav>
+  <div class="chapter-rail" aria-hidden="true">
+    <span class="rail-k">Ch.</span><span class="rail-num">00</span>
+    <span class="rail-name">Chapters</span>
+    <span class="rail-bar"><b></b></span>
+  </div>
+
+  <main id="top">
+    <!-- 00 HERO: cropped tight on the wordmark -->
+    <section class="section hero" data-chapter="00" data-title="Chapters"
+      data-pose='{"camD":0.95,"camY":0.02,"lookY":1.74,"sy":1.6,"rz":-1.38,"ry":0.1,"rx":0.04}'
+      data-pose-m='{"camD":2.7,"lookY":1.52,"rz":-1.2}'>
+      <h1 class="sr-only">CHAPTERS — electrolyte drink mix sachets, cola flavour</h1>
+      <svg class="fallback-sachet" viewBox="0 0 200 380" aria-hidden="true">
+        <rect x="10" y="10" width="180" height="360" rx="6" fill="#151213"/>
+        <rect x="10" y="10" width="180" height="22" fill="#231e1f"/><rect x="10" y="348" width="180" height="22" fill="#231e1f"/>
+        <rect x="96" y="32" width="26" height="316" fill="#ff3d1f"/>
+        <text transform="translate(88 330) rotate(-90)" font-family="Archivo" font-stretch="62%" font-weight="900" font-size="84" fill="#f3eee8">CHAPTERS</text>
+      </svg>
+      <div class="hero-top" data-reveal>
+        <p class="kicker"><span class="dot"></span>Electrolyte drink mix · N°01 Cola</p>
+      </div>
+      <div class="hero-bottom" data-reveal>
+        <p class="hero-line">Every chapter<br>needs fuel.</p>
+        <div class="btn-row">
+          <a href="#join" class="btn btn-primary">Get early access</a>
+          <a href="#story" class="btn btn-ghost">Read the story</a>
+        </div>
+      </div>
+      <div class="scroll-cue" aria-hidden="true"><span>Scroll</span><i></i></div>
+    </section>
+
+    <!-- 01 THE SACHET: pull back and spin -->
+    <section class="section left" id="story" data-chapter="01" data-title="The sachet"
+      data-pose='{"camD":2.9,"camY":0.05,"lookY":1.6,"ry":6.283,"rz":-0.18,"rx":0.08,"offX":0.16}'
+      data-pose-m='{"camD":3.7,"lookY":1.3,"offX":0}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">01</span>The sachet</p>
+        <h2>Seven grams.<br>One chapter.</h2>
+        <p>A single stick of electrolytes, built for one bottle and one hard thing. No tubs, no scoops, no guessing.</p>
+      </div>
+    </section>
+
+    <!-- 02 TEAR -->
+    <section class="section right" data-chapter="02" data-title="Tear"
+      data-pose='{"tear":1,"ry":6.63,"rz":0.12,"rx":0.1,"camD":2.5,"lookY":1.75,"offX":-0.16}'
+      data-pose-m='{"camD":3.3,"lookY":1.45,"offX":0}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">02</span>Tear</p>
+        <h2>Open the<br>next page.</h2>
+        <p>One clean tear at the notch. Foil-lined, so the powder stays dry until the moment you need it.</p>
+      </div>
+    </section>
+
+    <!-- 03 THE POUR: slow-motion, revolving -->
+    <section class="section left" data-chapter="03" data-title="The pour"
+      data-pose='{"gs":1,"sx":0.32,"sy":1.85,"rz":2.55,"rx":0,"ry":6.48,"pour":0.55,"mix":0.12,"camD":4.2,"lookY":1.0,"camY":0.1,"camT":0.5,"offX":0.17}'
+      data-pose-m='{"camD":5.4,"lookY":0.72,"offX":0}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">03</span>The pour</p>
+        <h2>Slow it<br>all down.</h2>
+        <p>Sodium, potassium and magnesium fall into 500&nbsp;ml of cold water. Watch it in slow motion, once.</p>
+      </div>
+    </section>
+
+    <section class="section center-low" data-chapter="03" data-title="The pour"
+      data-pose='{"camT":1.9,"pour":1,"mix":0.55,"camD":3.6,"lookY":0.95,"camY":0.02,"offX":0}'
+      data-pose-m='{"camD":4.8,"lookY":0.8,"offX":0}'>
+      <p class="caption" data-reveal>0.25× · 1,200 frames per second</p>
+    </section>
+
+    <section class="section right" data-chapter="03" data-title="Dissolve"
+      data-pose='{"camT":3.3,"pour":0,"mix":1,"fizz":1,"sx":0.7,"sy":3.6,"rz":2.0,"camD":2.7,"lookY":0.55,"camY":0.12,"offX":-0.16}'
+      data-pose-m='{"camD":3.7,"lookY":0.28,"offX":0}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">03</span>Dissolve</p>
+        <h2>Water in.<br>Cola out.</h2>
+        <p>Ten seconds of stirring. Clear water turns deep cola, with a little fizz and zero sugar.</p>
+      </div>
+    </section>
+
+    <!-- 04 BURST -->
+    <section class="section center" id="energy" data-chapter="04" data-title="Burst"
+      data-pose='{"burst":1,"ss":0.0001,"camT":3.7,"camD":3.4,"lookY":0.55,"camY":0.04,"offX":0,"fizz":0}'
+      data-pose-m='{"camD":4.6,"lookY":0.5}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">04</span>Burst</p>
+        <h2 class="giant">Energy,<br>released.</h2>
+      </div>
+    </section>
+
+    <!-- 05–08 LIFE CHAPTERS -->
+    <section class="section left chap" data-chapter="05" data-title="Run" data-bg="img/run.jpg"
+      data-pose='{"photo":1,"drift":0.6,"camT":4.15,"camD":3.8}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">05</span>Run</p>
+        <h2 class="giant">Run.</h2>
+        <p>Intervals, tempo, the last 400. Replace what the track takes out of you: 500&nbsp;mg sodium per sachet.</p>
+      </div>
+    </section>
+
+    <section class="section right chap" data-chapter="06" data-title="Ultra" data-bg="img/ultra.jpg"
+      data-pose='{"photo":2,"drift":1.2,"camT":4.6}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">06</span>Ultra marathon</p>
+        <h2 class="giant">Ultra.</h2>
+        <p>Mile 40 is a different book. One sachet an hour keeps cramps out of the plot.</p>
+      </div>
+    </section>
+
+    <section class="section left chap" data-chapter="07" data-title="Swim" data-bg="img/swim.jpg"
+      data-pose='{"photo":3,"drift":1.8,"camT":5.05}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">07</span>Swim</p>
+        <h2 class="giant">Swim.</h2>
+        <p>You sweat in the pool too. Magnesium and potassium for the long sets and the early lanes.</p>
+      </div>
+    </section>
+
+    <section class="section right chap" data-chapter="08" data-title="Work" data-bg="img/work.jpg"
+      data-pose='{"photo":4,"drift":2.4,"camT":5.5}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">08</span>Work</p>
+        <h2 class="giant">Work.</h2>
+        <p>The 3pm wall is mostly water. A clear head for the deep-work chapter, without the sugar crash.</p>
+      </div>
+    </section>
+
+    <!-- 09 INSIDE: everything gathers back into the sachet -->
+    <section class="section inside" id="inside" data-chapter="09" data-title="Inside"
+      data-pose='{"photo":0,"gather":1,"gs":0,"sx":0,"sy":0.6,"sz":0,"ss":0.9,"rx":0,"ry":12.566,"rz":0,"tear":0,"spin":0.35,"camT":6.283,"camD":3.7,"lookY":0.95,"camY":0.06,"offX":0}'
+      data-pose-m='{"camD":4.4,"lookY":-0.2}'>
+      <div class="inside-head" data-reveal>
+        <p class="kicker"><span class="num">09</span>Back together</p>
+        <h2>Everything,<br>in one stick.</h2>
+      </div>
+      <ul class="ingredients">
+        <li data-reveal><b>500<small>mg</small></b><span>Sodium</span><em>Sea salt + sodium citrate. The one you lose most.</em></li>
+        <li data-reveal><b>200<small>mg</small></b><span>Potassium</span><em>Keeps muscles firing on the long ones.</em></li>
+        <li data-reveal><b>60<small>mg</small></b><span>Magnesium</span><em>Citrate form, easy on the stomach.</em></li>
+        <li data-reveal><b>780<small>mg</small></b><span>Chloride</span><em>Balances sodium, as in sweat.</em></li>
+        <li data-reveal><b>0<small>g</small></b><span>Sugar</span><em>Sweetened with a touch of stevia.</em></li>
+        <li data-reveal><b>10<small>kcal</small></b><span>Per sachet</span><em>No colours you can’t pronounce.</em></li>
+      </ul>
+    </section>
+
+    <!-- 10 COLA -->
+    <section class="section left" id="cola" data-chapter="10" data-title="Cola"
+      data-pose='{"gs":1,"gx":-0.42,"mix":1,"fill":0.82,"fizz":1,"sx":0.42,"sy":0.64,"ry":12.2,"rz":0.1,"spin":0,"camD":3.3,"lookY":0.62,"offX":0.17}'
+      data-pose-m='{"camD":4.8,"lookY":-0.05,"offX":0}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">10</span>The flavour</p>
+        <h2 class="giant">Cola.</h2>
+        <p>One flavour, done properly. Dark, a little spice, a clean citrus finish. More chapters coming.</p>
+        <dl class="specs">
+          <div><dt>Per box</dt><dd>20 sachets</dd></div>
+          <div><dt>Mix with</dt><dd>500 ml water</dd></div>
+          <div><dt>Sugar</dt><dd>0 g</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 11 JOIN -->
+    <section class="section right" id="join" data-chapter="11" data-title="Next chapter"
+      data-pose='{"camD":4.3,"offX":-0.17,"lookY":0.75}'
+      data-pose-m='{"camD":5.6,"lookY":0.05,"offX":0}'>
+      <div class="copy" data-reveal>
+        <p class="kicker"><span class="num">11</span>Next chapter</p>
+        <h2>Write the<br>next one.</h2>
+        <p>The first boxes of Cola ship in spring. Get on the list for early access.</p>
+        <form class="join" id="join-form">
+          <label class="sr-only" for="email">Email</label>
+          <input id="email" type="email" required placeholder="you@email.com" autocomplete="email">
+          <button class="btn btn-primary" type="submit">Join</button>
+          <p class="form-msg" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer" data-snap>
+    <div class="footer-brand">CHAPTERS</div>
+    <p>CHAPTERS is a fictional brand. This site is a design and interaction demo; nothing is for sale and no form sends data.</p>
+    <p class="credits">Photography via Unsplash. Type: Archivo, Inter (SIL OFL).</p>
+  </footer>
+</body>
+</html>
