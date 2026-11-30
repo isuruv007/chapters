@@ -284,6 +284,42 @@ function panel(y0, y1, side, withOpen) {
   return geo;
 }
 
+/* Soft film: the pouch bends, twists, flutters and empties in the vertex shader. All pouch materials
+   share one set of physics uniforms (driven by a spring system in main.js); `off` maps a mesh's local
+   coordinates back to sachet space (the tear strip is offset to its pivot). */
+const SOFT = {
+  uBend: { value: 0 }, uBendX: { value: 0 }, uTwist: { value: 0 }, uWave: { value: 0 }, uIdle: { value: 1 }, uEmpty: { value: 0 }, uTime: { value: 0 },
+};
+function soften(mat, off = [0, 0]) {
+  const uOff = { value: new THREE.Vector2(off[0], off[1]) };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, SOFT, { uOff });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform float uBend, uBendX, uTwist, uWave, uIdle, uEmpty, uTime; uniform vec2 uOff;`)
+      .replace('#include <project_vertex>', `{
+        vec2 sp = transformed.xy + uOff;
+        float yn = sp.y / 0.6;
+        float xn = sp.x / 0.31;
+        // powder runs toward the mouth while pouring: the closed end goes slack and thin
+        transformed.z *= 1.0 - uEmpty * smoothstep(0.25, -0.9, yn) * 0.72;
+        transformed.z += uEmpty * smoothstep(0.1, -0.95, yn) * sin(sp.x * 38.0 + yn * 9.0) * 0.004;
+        // flexible film: bend along the length and across, plus a travelling flutter wave
+        float z = uBend * (yn * yn - 0.35) * 0.1 + uBendX * (xn * xn - 0.3) * 0.035;
+        z += uWave * sin(yn * 5.5 - uTime * 8.0 + sp.x * 5.0) * 0.011 * (0.35 + abs(yn));
+        z += uIdle * sin(yn * 3.0 + uTime * 1.6 + xn) * 0.0035;
+        transformed.z += z;
+        float a = uTwist * yn * 0.32; float c = cos(a), s = sin(a);
+        float nx = sp.x * c - transformed.z * s; float nz = sp.x * s + transformed.z * c;
+        transformed.x = nx - uOff.x; transformed.z = nz;
+      }
+      #include <project_vertex>`);
+  };
+  mat.customProgramCacheKey = () => 'soft';
+  return mat;
+}
+export const sachetSoft = SOFT;
+
 export function createSachet({ accent = COLA.accent } = {}) {
   const normal = tex(filmNormal(), false);
   const aBody = tex(alphaCanvas('body'), false), aStrip = tex(alphaCanvas('strip'), false);
@@ -299,9 +335,12 @@ export function createSachet({ accent = COLA.accent } = {}) {
   const back = front.clone();
   back.map = tex(drawBack(accent)); back.roughnessMap = null; back.metalnessMap = null; back.metalness = 0.15; back.roughness = 0.48;
   const foil = new THREE.MeshStandardMaterial({ color: '#cfccca', metalness: 1, roughness: 0.28, side: THREE.BackSide, normalMap: normal, normalScale: new THREE.Vector2(1.2, 1.2), alphaMap: aBody, alphaTest: 0.5 });
+  const yT0 = SACHET.h / 2 - SACHET.tearFromTop;
+  [front, back, foil].forEach((m) => soften(m));
   const frontS = front.clone(); frontS.alphaMap = aStrip;
   const backS = back.clone(); backS.alphaMap = aStrip;
   const foilS = foil.clone(); foilS.alphaMap = aStrip;
+  [frontS, backS, foilS].forEach((m) => soften(m, [-SACHET.w / 2, yT0]));
 
   const { h } = SACHET;
   const yTear = h / 2 - SACHET.tearFromTop;

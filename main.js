@@ -3,7 +3,7 @@
    → water turns cola → glass bursts into energy → run / ultra / swim / work photo chapters
    → everything gathers back into the sachet (ingredients) → the cola glass (flavour) → join. */
 import * as THREE from 'three';
-import { COLA, GLASS, createSachet, createGlass } from './sachet3d.js';
+import { COLA, GLASS, createSachet, createGlass, sachetSoft } from './sachet3d.js';
 import { createBackdrop, createFloor, createDust } from './backdrop.js';
 import { createHud } from './hud.js';
 
@@ -127,7 +127,7 @@ async function buildScene() {
   scene.add(backdrop.mesh);
   const floor = createFloor(COLA.accent);
   scene.add(floor.mesh);
-  const dust = createDust(lowEnd ? 180 : 320);
+  const dust = createDust(lowEnd ? 500 : 1100);
   scene.add(dust.points);
 
   const loader = new THREE.TextureLoader();
@@ -146,7 +146,7 @@ async function buildScene() {
   const seeded = (n) => { const g = new THREE.BufferGeometry(); const s = new Float32Array(n * 4); for (let i = 0; i < s.length; i++) s[i] = Math.random(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(s, 4)); return g; };
 
   /* powder: slow-motion ballistic stream in loose clumps, crystal glints, grains sink into the water */
-  const NP = lowEnd ? 3000 : 5200;
+  const NP = lowEnd ? 6000 : 11000;
   const powderMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { uMouth: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0, -1, 0) }, uTarget: { value: new THREE.Vector3() }, uRad: { value: 0.2 }, uTime: { value: 0 }, uPour: { value: 0 }, uScale: { value: 600 }, uColor: { value: new THREE.Color(COLA.powder) } },
@@ -197,7 +197,7 @@ async function buildScene() {
   scene.add(powder);
 
   /* inside the water (glass-local): dissolving plume, rising fizz, foam ring, bubbles on the wall */
-  const NC = lowEnd ? 1500 : 2400;
+  const NC = lowEnd ? 2600 : 4200;
   const innerMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { uTime: { value: 0 }, uCloud: { value: 0 }, uFizz: { value: 0 }, uTop: { value: 0.7 }, uBase: { value: GLASS.base }, uR0: { value: GLASS.r0 - GLASS.wall }, uR1: { value: GLASS.r1 - GLASS.wall }, uH: { value: GLASS.H }, uScale: { value: 600 }, uCol: { value: new THREE.Color('#4a1a0a') }, uFoam: { value: new THREE.Color(COLA.foam) }, uImpact: { value: new THREE.Vector2() } },
@@ -266,7 +266,7 @@ async function buildScene() {
   glass.group.add(inner);
 
   /* burst: cola droplets (ballistic, wobbling, stretched by speed) + sparks with glass glitter + shockwave */
-  const ND = lowEnd ? 240 : 420;
+  const ND = lowEnd ? 500 : 950;
   const dropMat = new THREE.MeshPhysicalMaterial({ color: '#3a0f05', roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 1, envMapIntensity: 1.7, sheen: 0.4, sheenColor: new THREE.Color(COLA.accent) });
   const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), dropMat, ND);
   drops.frustumCulled = false;
@@ -318,7 +318,7 @@ async function buildScene() {
         gl_FragColor = vec4(c * k, vA * k);
       }`,
   });
-  const sparks = new THREE.Points(seeded(lowEnd ? 700 : 1100), sparkMat);
+  const sparks = new THREE.Points(seeded(lowEnd ? 2500 : 5000), sparkMat);
   sparks.frustumCulled = false;
   scene.add(sparks);
 
@@ -341,12 +341,96 @@ async function buildScene() {
   wave.frustumCulled = false;
   scene.add(wave);
 
+  /* fine cola mist: thousands of tiny droplets that hang in the air after the burst */
+  const mistMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uB: { value: 0 }, uDrift: { value: 0 }, uG: { value: 0 }, uTime: { value: 0 }, uOrigin: { value: new THREE.Vector3(0, 0.45, 0) }, uTarget: { value: new THREE.Vector3() }, uScale: { value: 600 } },
+    vertexShader: /* glsl */`
+      attribute vec4 aSeed; uniform float uB, uDrift, uG, uTime, uScale; uniform vec3 uOrigin, uTarget;
+      varying float vA; varying float vLit;
+      void main(){
+        float th = aSeed.x * 6.2831, ph = acos(2.0 * aSeed.y - 1.0);
+        vec3 dir = normalize(vec3(sin(ph) * cos(th), cos(ph) * 0.6 + 0.2, sin(ph) * sin(th)));
+        float e = 1.0 - pow(1.0 - clamp(uB, 0.0, 1.0), 3.0);
+        float t = e + uDrift * 0.18;
+        vec3 pos = uOrigin + dir * (0.3 + aSeed.z * 3.2) * t;
+        pos.y -= 0.35 * min(t, 1.0) * min(t, 1.0) * (0.3 + aSeed.w);
+        pos += vec3(sin(uTime * 0.4 + aSeed.w * 50.0), sin(uTime * 0.3 + aSeed.x * 40.0), cos(uTime * 0.35 + aSeed.y * 40.0)) * 0.12 * e;
+        float g = uG * uG * (3.0 - 2.0 * uG);
+        pos = mix(pos, uTarget + (aSeed.xyz - 0.5) * 0.2 * (1.0 - g), g);
+        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = (0.004 + aSeed.w * 0.012) * uScale / -mv.z;
+        vA = step(0.001, uB) * (0.25 + 0.5 * aSeed.z) * (1.0 - g);
+        vLit = step(0.9, fract(aSeed.w * 13.0 + uTime * 0.3));
+      }`,
+    fragmentShader: /* glsl */`
+      varying float vA; varying float vLit;
+      void main(){
+        vec2 d = gl_PointCoord - 0.5; float r = length(d);
+        if (r > 0.5) discard;
+        vec3 c = mix(vec3(0.32, 0.06, 0.02), vec3(1.0, 0.75, 0.6), vLit * 0.8 + smoothstep(0.2, 0.0, length(d - vec2(-0.12, 0.12))) * 0.5);
+        gl_FragColor = vec4(c, vA * smoothstep(0.5, 0.25, r));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mist = new THREE.Points(seeded(lowEnd ? 5000 : 12000), mistMat);
+  mist.frustumCulled = false;
+  scene.add(mist);
+
+  /* energy streaks: glowing lines radiating out, then a never-ending outward flow through the chapters */
+  const NS = lowEnd ? 600 : 1400;
+  const sGeo = new THREE.BufferGeometry();
+  const sSeed = new Float32Array(NS * 2 * 4), sEnd = new Float32Array(NS * 2);
+  for (let i = 0; i < NS; i++) { const r = [Math.random(), Math.random(), Math.random(), Math.random()]; for (let k = 0; k < 2; k++) { sSeed.set(r, (i * 2 + k) * 4); sEnd[i * 2 + k] = k; } }
+  sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NS * 2 * 3), 3));
+  sGeo.setAttribute('aSeed', new THREE.BufferAttribute(sSeed, 4));
+  sGeo.setAttribute('aEnd', new THREE.BufferAttribute(sEnd, 1));
+  const streakMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uB: { value: 0 }, uFlow: { value: 0 }, uG: { value: 0 }, uTime: { value: 0 }, uOrigin: { value: new THREE.Vector3(0, 0.45, 0) }, uCol: { value: new THREE.Color(COLA.accent) } },
+    vertexShader: /* glsl */`
+      attribute vec4 aSeed; attribute float aEnd; uniform float uB, uFlow, uG, uTime; uniform vec3 uOrigin;
+      varying float vA; varying float vEnd;
+      void main(){
+        float th = aSeed.x * 6.2831, ph = acos(2.0 * aSeed.y - 1.0);
+        vec3 dir = normalize(vec3(sin(ph) * cos(th), cos(ph) * 0.8, sin(ph) * sin(th)));
+        // burst phase: every streak shoots out once
+        float e = 1.0 - pow(1.0 - clamp(uB * 1.4, 0.0, 1.0), 3.0);
+        float headB = (0.4 + aSeed.z * 4.0) * e;
+        float lenB = (0.25 + aSeed.w * 0.9) * (1.0 - e * 0.7);
+        // flow phase: streaks keep pouring outward on a loop
+        float life = fract(aSeed.w + uTime * (0.08 + aSeed.z * 0.1));
+        float headF = 0.5 + life * 5.0;
+        float lenF = 0.15 + aSeed.z * 0.5;
+        float head = mix(headB, headF, uFlow), len = mix(lenB, lenF, uFlow);
+        float d = aEnd > 0.5 ? head : max(0.0, head - len);
+        vec3 pos = uOrigin + dir * d;
+        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float burstA = (1.0 - smoothstep(0.55, 1.0, uB)) * step(0.001, uB);
+        float flowA = sin(3.1416 * life) * 1.1;
+        vA = mix(burstA * 1.6, flowA, uFlow) * (1.0 - uG) * (0.35 + aSeed.y * 0.65);
+        vEnd = aEnd;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uCol; varying float vA; varying float vEnd;
+      void main(){ gl_FragColor = vec4(mix(uCol, vec3(1.0, 0.85, 0.7), vEnd * 0.8) * vA, vA * (0.3 + vEnd * 0.7)); }`,
+  });
+  const streaks = new THREE.LineSegments(sGeo, streakMat);
+  streaks.frustumCulled = false;
+  scene.add(streaks);
+
   /* ---------------------------------------------------------------- frame loop */
   const cur = { ...DEFAULT };
   const target = new THREE.Vector3(), mouth = new THREE.Vector3(), mouthDir = new THREE.Vector3(), tmpV = new THREE.Vector3(), gatherT = new THREE.Vector3(), localGather = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), vel = new THREE.Vector3(), proj = new THREE.Vector3(), focusV = new THREE.Vector2();
   const cCaus = new THREE.Color(), cClear = new THREE.Color('#d8f0ff'), cAmber = new THREE.Color('#ff8a3a');
   let last = performance.now(), time = 0, intro = 0, spinA = 0, photoF = 0;
+  const SPRING = ['sx', 'sy', 'sz', 'rx', 'ry', 'rz'];
+  const sv0 = Object.fromEntries(SPRING.map((k) => [k, 0]));       // spring velocities
+  const prev = { rx: 0, ry: 0, rz: 0, sx: 0, sy: 0 };
+  const soft = { bend: 0, bendV: 0, bx: 0, bxV: 0, twist: 0, twistV: 0, wave: 0 };
   const photoPair = [0, 0];
 
   function resize() {
@@ -359,7 +443,7 @@ async function buildScene() {
     backdrop.mat.uniforms.uView.value = w / h;
     backdrop.mat.uniforms.uSide.value = w >= 820 ? 1 : 0;
     const sc = pointScale();
-    [powderMat, innerMat, sparkMat, dust.mat].forEach((m) => (m.uniforms.uScale.value = sc));
+    [powderMat, innerMat, sparkMat, dust.mat, mistMat].forEach((m) => (m.uniforms.uScale.value = sc));
     computeAnchors();
   }
   addEventListener('resize', resize);
@@ -377,12 +461,18 @@ async function buildScene() {
   }
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+    const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000)); last = Math.max(last, now); time += dt;
     if (lenis) lenis.raf(now);
     const y = lenis ? lenis.animatedScroll : scrollY;
     const tgt = poseAt(y);
     const k = reduced || window.chapters.settle ? 1 : 1 - Math.exp(-dt * 6);
-    for (const key of KEYS) cur[key] += (tgt[key] - cur[key]) * k;
+    for (const key of KEYS) {
+      if (SPRING.includes(key) && k < 1) {
+        // under-damped spring: the sachet overshoots a little and settles, like a real object handed around
+        const acc = (tgt[key] - cur[key]) * 42 - sv0[key] * 10.5;
+        sv0[key] += acc * dt; cur[key] += sv0[key] * dt;
+      } else { cur[key] += (tgt[key] - cur[key]) * k; if (SPRING.includes(key)) sv0[key] = 0; }
+    }
     intro = Math.min(1, intro + dt * 0.6);
     const ie = 1 - Math.pow(1 - intro, 3);
     const calm = reduced ? 0 : 1;
@@ -409,6 +499,25 @@ async function buildScene() {
     sachet.group.scale.setScalar(sv);
     sachet.group.visible = sv > 0.002;
     sachet.setTear(cur.tear, time, dt);
+    /* soft film: motion bends it (inertia), spin twists it, speed makes it flutter; it empties as it pours */
+    if (dt > 0) {
+      const wz = (cur.rz - prev.rz) / dt, wx = (cur.rx - prev.rx) / dt, wy = (cur.ry - prev.ry) / dt, vy = (cur.sy - prev.sy) / dt, vx = (cur.sx - prev.sx) / dt;
+      const tgtBend = THREE.MathUtils.clamp(-wz * 0.35 - wx * 0.5 + vy * 0.25 + tap * 9, -1.2, 1.2);
+      const tgtBx = THREE.MathUtils.clamp(-vx * 0.4 + wy * 0.08, -1, 1);
+      const tgtTw = THREE.MathUtils.clamp(wy * 0.12 + wz * 0.08, -1, 1);
+      soft.bendV += ((tgtBend - soft.bend) * 70 - soft.bendV * 5) * dt; soft.bend += soft.bendV * dt;
+      soft.bxV += ((tgtBx - soft.bx) * 60 - soft.bxV * 5) * dt; soft.bx += soft.bxV * dt;
+      soft.twistV += ((tgtTw - soft.twist) * 50 - soft.twistV * 4.5) * dt; soft.twist += soft.twistV * dt;
+      const speed = Math.min(1.5, Math.abs(wz) + Math.abs(wx) + Math.abs(wy) * 0.3 + Math.abs(vy) + Math.abs(vx));
+      soft.wave += (speed - soft.wave) * Math.min(1, dt * 3);
+      prev.rz = cur.rz; prev.rx = cur.rx; prev.ry = cur.ry; prev.sy = cur.sy; prev.sx = cur.sx;
+    }
+    const SU = sachetSoft;
+    SU.uTime.value = time;
+    SU.uBend.value = calm ? soft.bend : 0; SU.uBendX.value = calm ? soft.bx : 0; SU.uTwist.value = calm ? soft.twist : 0;
+    SU.uWave.value = calm ? Math.min(1, soft.wave * 0.8 + Math.abs(tap) * 12) : 0;
+    SU.uIdle.value = calm;
+    SU.uEmpty.value = THREE.MathUtils.clamp(cur.mix * 1.15, 0, 1) * THREE.MathUtils.smoothstep(cur.tear, 0.5, 1);
 
     /* glass + water */
     glass.group.position.set(cur.gx, (1 - Math.min(1, cur.gs)) * -0.4, 0);
@@ -479,6 +588,15 @@ async function buildScene() {
     wave.visible = b > 0.002 && b < 0.7;
     wave.position.set(cur.gx, 0.45, 0);
     wave.quaternion.copy(camera.quaternion);
+    const mu = mistMat.uniforms;
+    mist.visible = b > 0.002 && g < 0.999;
+    mu.uB.value = b; mu.uDrift.value = cur.drift; mu.uG.value = g; mu.uTime.value = time;
+    mu.uOrigin.value.set(cur.gx, 0.45, 0); mu.uTarget.value.copy(gatherT);
+    const stU = streakMat.uniforms;
+    const flow = THREE.MathUtils.smoothstep(b, 0.75, 1) * (1 - g);
+    streaks.visible = b > 0.002 && g < 0.999;
+    stU.uB.value = b; stU.uFlow.value = flow; stU.uG.value = g; stU.uTime.value = time;
+    stU.uOrigin.value.set(cur.gx, 0.45, 0);
     const flash = b > 0.002 && b < 0.9 ? Math.exp(-Math.pow((b - 0.16) / 0.12, 2)) * 0.38 : 0;
 
     /* hotspot + focal spotlight, projected to the screen */
@@ -505,6 +623,10 @@ async function buildScene() {
     bu.uFocus.value.lerp(focusV.set(fx, fy), 0.08); bu.uFocusAmt.value += (fAmt - bu.uFocusAmt.value) * 0.08;
     tmpV.set(cur.lookX, 0, 0).project(camera); bu.uHorizon.value = THREE.MathUtils.clamp(tmpV.y * 0.5 + 0.5, -0.5, 1.5);
     rim.intensity = 6 + flash * 80;
+    bu.uWater.value = Math.min(1, cur.gs) * (1 - Math.min(1, b * 3)) * (1 - photoAmt);
+    bu.uWaterCol.value.copy(cClear).lerp(cAmber, cur.mix);
+    bu.uEnergy.value = Math.min(1, b * 2) * (1 - g) * (1 - photoAmt * 0.5);
+    bu.uLive.value = calm ? 1 : 0.3;
 
     const fu = floor.mat.uniforms;
     const stage = Math.max(cur.gs, Math.min(1, b * 4) * (1 - g));

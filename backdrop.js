@@ -34,18 +34,66 @@ export function createBackdrop(accent) {
       uAspA: { value: 1.5 }, uAspB: { value: 1.5 }, uView: { value: 1.6 }, uTime: { value: 0 }, uPan: { value: 0 },
       uHaze: { value: new THREE.Color() }, uBeam: { value: new THREE.Color() }, uAccent: { value: new THREE.Color(accent) },
       uFlash: { value: 0 }, uFocus: { value: new THREE.Vector2(0.5, 0.5) }, uFocusAmt: { value: 0 }, uSide: { value: 1 }, uHorizon: { value: 0.3 },
+      uWater: { value: 0 }, uWaterCol: { value: new THREE.Color('#bfe9ff') }, uEnergy: { value: 0 }, uLive: { value: 1 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`,
     fragmentShader: /* glsl */`
       varying vec2 vUv;
-      uniform sampler2D tA, tB; uniform float uHasA, uHasB, uF, uAspA, uAspB, uView, uTime, uPan, uFlash, uFocusAmt, uSide, uHorizon;
-      uniform vec3 uHaze, uBeam, uAccent; uniform vec2 uFocus;
+      uniform sampler2D tA, tB; uniform float uHasA, uHasB, uF, uAspA, uAspB, uView, uTime, uPan, uFlash, uFocusAmt, uSide, uHorizon, uWater, uEnergy, uLive;
+      uniform vec3 uHaze, uBeam, uAccent, uWaterCol; uniform vec2 uFocus;
       ${NOISE}
       float beam(vec2 p, vec2 o, float ang, float w){
         vec2 d = vec2(sin(ang), -cos(ang));
         vec2 r = p - o; float along = dot(r, d); float across = abs(r.x * d.y - r.y * d.x);
         float width = w * (0.2 + along);
         return step(0.0, along) * exp(-pow(across / max(width, 1e-3), 2.0)) * exp(-along * 0.9);
+      }
+      // water caustics thrown onto the back wall (light through the glass)
+      float wallCaustic(vec2 p, float t){
+        vec2 q = p * 3.2;
+        float c = 0.0;
+        for (int i = 0; i < 3; i++) {
+          float fi = float(i);
+          q += vec2(sin(q.y * 1.7 + t * (0.7 + fi * 0.2)), cos(q.x * 1.5 - t * (0.6 + fi * 0.25))) * 0.45;
+          c += abs(sin(q.x + q.y * 0.5 + t * 0.4));
+        }
+        c = 1.0 - c / 3.0;
+        return pow(clamp(c, 0.0, 1.0), 5.0);
+      }
+      // drifting bokeh orbs (out-of-focus lights / bubbles) — two parallax layers of hashed cells
+      float bokeh(vec2 p, float t, float rise){
+        float acc = 0.0;
+        for (int L = 0; L < 2; L++) {
+          float sc = L == 0 ? 3.2 : 5.5;
+          vec2 q = p * sc + vec2(uPan * (0.4 + float(L) * 0.5), -t * rise * (0.12 + float(L) * 0.1));
+          vec2 id = floor(q), f = fract(q) - 0.5;
+          float h = hash(id + float(L) * 7.0);
+          if (h > 0.55) {
+            vec2 o = vec2(hash(id + 1.3), hash(id + 2.7)) - 0.5;
+            float r = 0.12 + 0.2 * hash(id + 4.1);
+            float d = length(f - o * 0.5);
+            float tw = 0.6 + 0.4 * sin(t * (0.6 + h) + h * 30.0);
+            acc += (smoothstep(r, r * 0.82, d) * 0.55 + smoothstep(r, r * 0.92, d) * smoothstep(r * 0.7, r * 0.92, d) * 0.6) * tw * (L == 0 ? 1.0 : 0.6);
+          }
+        }
+        return acc;
+      }
+      // light sweep: a bright diagonal band crossing the frame every few seconds
+      float sweep(vec2 p, float t){
+        float x = fract(t / 7.0) * 3.6 - 1.8;
+        float d = (p.x + p.y * 0.45) - x;
+        return exp(-d * d * 18.0) * 0.8 + exp(-d * d * 220.0) * 0.6;
+      }
+      // photographer strobe: a random flash somewhere, decaying in a fraction of a second
+      float strobe(vec2 p, float t){
+        float k = floor(t * 0.55); float ph = fract(t * 0.55);
+        vec2 pos = vec2(hash(vec2(k, 1.7)) - 0.5, hash(vec2(k, 9.1)) * 0.6 - 0.1) * vec2(uView, 1.0);
+        float on = step(0.45, hash(vec2(k, 4.4)));
+        float env = exp(-ph * 14.0) * on;
+        vec2 d = p - pos;
+        float core = exp(-dot(d, d) * 30.0);
+        float streak = exp(-d.y * d.y * 900.0) * exp(-abs(d.x) * 2.5);
+        return env * (core * 0.9 + streak * 0.7 + 0.08);
       }
       vec3 studio(vec2 uv){
         vec2 p = uv - 0.5; p.x *= uView;
@@ -62,6 +110,19 @@ export function createBackdrop(accent) {
         vec2 fd = (uv - uFocus) * vec2(uView, 1.0);
         c += uBeam * 0.07 * uFocusAmt * exp(-dot(fd, fd) * 5.0) * (0.6 + 0.6 * sm2);
         c += uBeam * 0.015 * exp(-pow((uv.y - uHorizon) * 14.0, 2.0)) * smoothstep(1.0, 0.2, abs(p.x));
+        c += uBeam * (b1 * 0.12 + b2 * 0.08) * uLive;                 // stronger, more visible beams
+        c += uBeam * sweep(p, t) * 0.07 * (0.5 + sm2) * uLive;
+        c += mix(uBeam, vec3(1.0), 0.5) * strobe(p, t) * 0.22 * uLive;
+        c += uBeam * bokeh(p, t, 1.0 + uWater * 2.0) * 0.035 * uLive;
+        // during the pour: rippling caustics + god rays through the water on the wall behind
+        vec2 wp = p - vec2((uFocus.x - 0.5) * uView, 0.05);
+        float wc = wallCaustic(wp + vec2(uPan * 0.3, 0.0), t * 0.9);
+        float wmask = exp(-dot(wp * vec2(0.7, 1.1), wp * vec2(0.7, 1.1)) * 2.2);
+        c += uWaterCol * wc * wmask * 0.16 * uWater;
+        float rays = pow(max(0.0, sin(atan(wp.x, wp.y + 0.9) * 14.0 + t * 0.35 + sm * 3.0)), 6.0) * smoothstep(1.2, 0.0, length(wp));
+        c += uWaterCol * rays * 0.03 * uWater;
+        // energy afterglow: embers of the burst keep pulsing in the haze
+        c += uAccent * uEnergy * (0.04 + 0.05 * sm2) * smoothstep(1.3, 0.1, length(p));
         return c;
       }
       vec2 cover(vec2 uv, float aspImg, float k){
@@ -96,6 +157,9 @@ export function createBackdrop(accent) {
         c += uAccent * pow(edge, 6.0) * 0.32 * step(0.002, uF) * step(uF, 0.998);
         vec2 p = uv - 0.5; p.x *= uView;
         c += uAccent * uFlash * (0.25 + 1.4 * exp(-dot(p - (uFocus - 0.5) * vec2(uView, 1.0), p - (uFocus - 0.5) * vec2(uView, 1.0)) * 4.0));
+        float photoAmt = mix(uHasA, uHasB, m);
+        c += uBeam * sweep(p, uTime + 2.0) * 0.05 * photoAmt * uLive;
+        c += uAccent * strobe(p, uTime + 1.3) * 0.12 * photoAmt * uLive;
         c *= 1.0 - 0.38 * smoothstep(0.45, 1.0, length(uv - 0.5) * 1.3);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
@@ -221,7 +285,7 @@ export function createDust(count = 320) {
         float r = length(gl_PointCoord - 0.5) * 2.0;
         if (r > 1.0) discard;
         float k = mix(1.0 - r * r, smoothstep(1.0, 0.75, r) * 0.7 + 0.3 * (1.0 - r), clamp(vBlur, 0.0, 1.0));
-        gl_FragColor = vec4(uCol * k, vA * k * 0.55 * uAmt);
+        gl_FragColor = vec4(uCol * k, vA * k * 0.85 * uAmt);
       }`,
   });
   const points = new THREE.Points(geo, mat);
