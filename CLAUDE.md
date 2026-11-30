@@ -6,10 +6,11 @@ Interactive demo site for CHAPTERS, a fictional powdered-electrolyte sachet bran
 - Static HTML/CSS/JS, no build step. Three.js r170 (importmap `three` → `./vendor/three.module.min.js`), Lenis 1.1.13.
 - All local/offline: libs `vendor/`, fonts `fonts/` (Archivo variable wdth/wght, Archivo Black, Inter; OFL), photos `img/` (Unsplash; `<name>.jpg` desktop, `<name>-m.jpg` 9:16 mobile crop).
 - `sachet3d.js` = shared product module: `createSachet()` (pillow pouch, crimped seals, tear strip, foil inside, canvas label with gloss wordmark) and `createGlass()` (reflective shell + transmissive water, `setFill/setMix/setShatter`). Reuse it for shop/cart.
-- `main.js` = scene + scroll choreography; `snap.js` = one-gesture-per-stop snapping (ported from PRIMO).
+- `main.js` = scene + scroll choreography + particle physics (powder, plume/fizz/foam, burst droplets, sparks); `backdrop.js` = living environment (smoke + swaying beams tinted by per-chapter `mood`, photo chapters with noise-dissolve, floor with caustics/contact shadows, DOF dust); `hud.js` = orientation/attention layer (segmented progress, flip chapter counter, Next cue, contents list, 3D-pinned hotspot); `snap.js` = one-gesture-per-stop snapping (ported from PRIMO).
 
 ## Scroll story
-Sections carry `data-pose` / `data-pose-m` JSON; poses inherit from the previous section. Keys: camT camY camD lookX lookY offX | sx sy sz rx ry rz ss spin tear | pour mix fizz fill gs gx | burst drift gather | photo (0 studio, 1 run, 2 ultra, 3 swim, 4 work).
+Sections carry `data-pose` / `data-pose-m` JSON; poses inherit from the previous section. Keys: camT camY camD lookX lookY offX | sx sy sz rx ry rz ss spin tear | pour mix fizz fill gs gx | burst drift gather | photo (0 studio, 1 run, 2 ultra, 3 swim, 4 work; blended directly stop-to-stop) | mood (backdrop.js MOODS index).
+`data-hot='{"t":"notch|mouth|sachet|surface|glass","label":"…","side":"l"}'` pins a hotspot to the product for that stop; `data-chapter` / `data-title` drive the HUD.
 Pose is exact when the section's centre is at the viewport centre (same rule as snap.js).
 
 ## Commands
@@ -20,6 +21,7 @@ Pose is exact when the section's centre is at the viewport centre (same rule as 
 - Transmission can't see other transmissive objects: the glass is a transparent Fresnel shell, the WATER is the transmissive mesh. Don't make the glass transmissive again.
 - Reflections come from the custom dark softbox `studioEnvironment()` in main.js; RoomEnvironment washed the liquid out grey.
 - Backdrop (studio + photos) is drawn inside WebGL so the water refracts it.
+- Headless SwiftShader runs ~3 fps: wait ≥3 s per screenshot or text/flip animations look missing.
 - Keep reduced-motion, no-WebGL fallback, 390px mobile, zero console errors, no horizontal overflow.
 - CHAPTERS is fictional: keep the footer disclaimer; the join form sends nothing.
 - Long-form notes, decisions and history live in the vault (~/vault/chapters/), not here.

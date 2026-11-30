@@ -38,17 +38,10 @@
     <a class="btn btn-primary btn-sm" href="#join">Early access</a>
   </nav>
 
-  <nav class="snap-rail" aria-label="Story stops"></nav>
-  <div class="chapter-rail" aria-hidden="true">
-    <span class="rail-k">Ch.</span><span class="rail-num">00</span>
-    <span class="rail-name">Chapters</span>
-    <span class="rail-bar"><b></b></span>
-  </div>
-
   <main id="top">
     <!-- 00 HERO: cropped tight on the wordmark -->
     <section class="section hero" data-chapter="00" data-title="Chapters"
-      data-pose='{"camD":0.95,"camY":0.02,"lookY":1.74,"sy":1.6,"rz":-1.38,"ry":0.1,"rx":0.04}'
+      data-pose='{"mood":0,"camD":0.95,"camY":0.02,"lookY":1.74,"sy":1.6,"rz":-1.38,"ry":0.1,"rx":0.04}'
       data-pose-m='{"camD":2.7,"lookY":1.52,"rz":-1.2}'>
       <h1 class="sr-only">CHAPTERS — electrolyte drink mix sachets, cola flavour</h1>
       <svg class="fallback-sachet" viewBox="0 0 200 380" aria-hidden="true">
@@ -67,13 +60,14 @@
           <a href="#story" class="btn btn-ghost">Read the story</a>
         </div>
       </div>
-      <div class="scroll-cue" aria-hidden="true"><span>Scroll</span><i></i></div>
+      <div class="scroll-cue" aria-hidden="true"><span>Scroll to open</span><i></i></div>
     </section>
 
     <!-- 01 THE SACHET: pull back and spin -->
     <section class="section left" id="story" data-chapter="01" data-title="The sachet"
-      data-pose='{"camD":2.9,"camY":0.05,"lookY":1.6,"ry":6.283,"rz":-0.18,"rx":0.08,"offX":0.16}'
-      data-pose-m='{"camD":3.7,"lookY":1.3,"offX":0}'>
+      data-pose='{"mood":1,"camD":2.9,"camY":0.05,"lookY":1.6,"ry":6.283,"rz":-0.18,"rx":0.08,"offX":0.16}'
+      data-pose-m='{"camD":3.7,"lookY":1.3,"offX":0}'
+      data-hot='{"t":"sachet","label":"7 g · one serve"}'>
       <div class="copy" data-reveal>
         <p class="kicker"><span class="num">01</span>The sachet</p>
         <h2>Seven grams.<br>One chapter.</h2>
@@ -83,8 +77,9 @@
 
     <!-- 02 TEAR -->
     <section class="section right" data-chapter="02" data-title="Tear"
-      data-pose='{"tear":1,"ry":6.63,"rz":0.12,"rx":0.1,"camD":2.5,"lookY":1.75,"offX":-0.16}'
-      data-pose-m='{"camD":3.3,"lookY":1.45,"offX":0}'>
+      data-pose='{"mood":1,"tear":1,"ry":6.63,"rz":0.12,"rx":0.1,"camD":2.5,"lookY":1.75,"offX":-0.16}'
+      data-pose-m='{"camD":3.3,"lookY":1.45,"offX":0}'
+      data-hot='{"t":"notch","label":"Tear here"}'>
       <div class="copy" data-reveal>
         <p class="kicker"><span class="num">02</span>Tear</p>
         <h2>Open the<br>next page.</h2>
@@ -94,8 +89,9 @@
 
     <!-- 03 THE POUR: slow-motion, revolving -->
     <section class="section left" data-chapter="03" data-title="The pour"
-      data-pose='{"gs":1,"sx":0.32,"sy":1.85,"rz":2.55,"rx":0,"ry":6.48,"pour":0.55,"mix":0.12,"camD":4.2,"lookY":1.0,"camY":0.1,"camT":0.5,"offX":0.17}'
-      data-pose-m='{"camD":5.4,"lookY":0.72,"offX":0}'>
+      data-pose='{"mood":2,"gs":1,"sx":0.32,"sy":1.85,"rz":2.55,"rx":0,"ry":6.48,"pour":0.55,"mix":0.12,"camD":4.2,"lookY":1.0,"camY":0.1,"camT":0.5,"offX":0.17}'
+      data-pose-m='{"camD":5.4,"lookY":0.72,"offX":0}'
+      data-hot='{"t":"mouth","label":"Slow motion · 0.25×","side":"l"}'>
       <div class="copy" data-reveal>
         <p class="kicker"><span class="num">03</span>The pour</p>
         <h2>Slow it<br>all down.</h2>
@@ -104,14 +100,16 @@
     </section>
 
     <section class="section center-low" data-chapter="03" data-title="The pour"
-      data-pose='{"camT":1.9,"pour":1,"mix":0.55,"camD":3.6,"lookY":0.95,"camY":0.02,"offX":0}'
-      data-pose-m='{"camD":4.8,"lookY":0.8,"offX":0}'>
+      data-pose='{"mood":2,"camT":1.9,"pour":1,"mix":0.55,"camD":3.6,"lookY":0.95,"camY":0.02,"offX":0}'
+      data-pose-m='{"camD":4.8,"lookY":0.8,"offX":0}'
+      data-hot='{"t":"surface","label":"Powder meets water"}'>
       <p class="caption" data-reveal>0.25× · 1,200 frames per second</p>
     </section>
 
     <section class="section right" data-chapter="03" data-title="Dissolve"
-      data-pose='{"camT":3.3,"pour":0,"mix":1,"fizz":1,"sx":0.7,"sy":3.6,"rz":2.0,"camD":2.7,"lookY":0.55,"camY":0.12,"offX":-0.16}'
-      data-pose-m='{"camD":3.7,"lookY":0.28,"offX":0}'>
+      data-pose='{"mood":3,"camT":3.3,"pour":0,"mix":1,"fizz":1,"sx":0.7,"sy":3.6,"rz":2.0,"camD":2.7,"lookY":0.55,"camY":0.12,"offX":-0.16}'
+      data-pose-m='{"camD":3.7,"lookY":0.28,"offX":0}'
+      data-hot='{"t":"surface","label":"Clear → cola in 10 s","side":"l"}'>
       <div class="copy" data-reveal>
         <p class="kicker"><span class="num">03</span>Dissolve</p>
         <h2>Water in.<br>Cola out.</h2>
@@ -121,7 +119,7 @@
 
     <!-- 04 BURST -->
     <section class="section center" id="energy" data-chapter="04" data-title="Burst"
-      data-pose='{"burst":1,"ss":0.0001,"camT":3.7,"camD":3.4,"lookY":0.55,"camY":0.04,"offX":0,"fizz":0}'
+      data-pose='{"mood":4,"burst":1,"ss":0.0001,"camT":3.7,"camD":3.4,"lookY":0.55,"camY":0.04,"offX":0,"fizz":0}'
       data-pose-m='{"camD":4.6,"lookY":0.5}'>
       <div class="copy" data-reveal>
         <p class="kicker"><span class="num">04</span>Burst</p>
@@ -168,8 +166,9 @@
 
     <!-- 09 INSIDE: everything gathers back into the sachet -->
     <section class="section inside" id="inside" data-chapter="09" data-title="Inside"
-      data-pose='{"photo":0,"gather":1,"gs":0,"sx":0,"sy":0.6,"sz":0,"ss":0.9,"rx":0,"ry":12.566,"rz":0,"tear":0,"spin":0.35,"camT":6.283,"camD":3.7,"lookY":0.95,"camY":0.06,"offX":0}'
-      data-pose-m='{"camD":4.4,"lookY":-0.2}'>
+      data-pose='{"mood":5,"photo":0,"gather":1,"gs":0,"sx":0,"sy":0.6,"sz":0,"ss":0.9,"rx":0,"ry":12.566,"rz":0,"tear":0,"spin":0.35,"camT":6.283,"camD":3.7,"lookY":0.95,"camY":0.06,"offX":0}'
+      data-pose-m='{"camD":5.4,"lookY":0.05}'
+      data-hot='{"t":"sachet","label":"All of it, in 7 g"}'>
       <div class="inside-head" data-reveal>
         <p class="kicker"><span class="num">09</span>Back together</p>
         <h2>Everything,<br>in one stick.</h2>
@@ -186,8 +185,9 @@
 
     <!-- 10 COLA -->
     <section class="section left" id="cola" data-chapter="10" data-title="Cola"
-      data-pose='{"gs":1,"gx":-0.42,"mix":1,"fill":0.82,"fizz":1,"sx":0.42,"sy":0.64,"ry":12.2,"rz":0.1,"spin":0,"camD":3.3,"lookY":0.62,"offX":0.17}'
-      data-pose-m='{"camD":4.8,"lookY":-0.05,"offX":0}'>
+      data-pose='{"mood":6,"gs":1,"gx":-0.42,"mix":1,"fill":0.82,"fizz":1,"sx":0.42,"sy":0.64,"ry":12.2,"rz":0.1,"spin":0,"camD":3.3,"lookY":0.62,"offX":0.17}'
+      data-pose-m='{"camD":4.8,"lookY":-0.05,"offX":0}'
+      data-hot='{"t":"surface","label":"500 ml · 0 g sugar"}'>
       <div class="copy" data-reveal>
         <p class="kicker"><span class="num">10</span>The flavour</p>
         <h2 class="giant">Cola.</h2>
