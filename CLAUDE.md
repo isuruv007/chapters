@@ -24,7 +24,10 @@ Motion modelled on frame-stepped stock previews (Storyblocks, watermarked, refer
 Pose key `orbit` (0..1) on the two pour stops: camera orbits on its own (time-driven), unwinding to the nearest full turn when `orbit` drops so it hands back to the scroll poses. Approach illusion without moving closer: Shepard-zoom haze/bokeh in backdrop.js (`uZoom`, `uZoomAmt`), dust streaming toward the lens (`uFwd`, `uFlow`), and dolly-zoom breathing (FOV widens while camD shrinks to keep the subject the same size).
 
 ## Electrolyte rain + reversal (v7)
-Pose key `rain` (on from Run, inherited through Work): burst droplets and mist blend into an endless slow-motion rain volume around the camera target (placed beyond the target, away from the lens); shards fall away. Between Work and Inside (`gather` 0→1) the sachet reappears open first, everything streams into its mouth, then the strip flies back (tear forced 1→0 over gather 0.72–0.96) and a seam flash seals it.
+Pose key `rain` (on from Run, inherited through Work): burst droplets and mist blend into endless camera-space rain; shards fall away. Between Work and Inside (`gather` 0→1) the sachet reappears open first, everything streams into its mouth, then the strip flies back (tear forced 1→0 over gather 0.72–0.96) and a seam flash seals it.
+
+## Pacing (v8)
+`PACE` in main.js plays tear/burst/rain/gather at fixed speeds (units per second) instead of following scroll; `chapters.isBusy()` is true while one is playing and snap.js holds forward steps until it finishes (backward always allowed). Burst: glass trembles, then CSS `--shx/--shy` screen shake + camera jolt/roll. Rain lanes live in camera space so they always fall top→bottom on screen. Pour reverted to a still, steep sachet with a steady stream + soft haze particles (no rocking/taps).
 
 ## Rules / gotchas
 - Transmission can't see other transmissive objects: the glass is a transparent Fresnel shell, the WATER is the transmissive mesh. Don't make the glass transmissive again.

@@ -249,3 +249,6 @@ h2 .ln > span { display: inline-block; transform: translateY(105%); transition: 
   .hs-ring, .hud-next.settled i { animation: none; }
   h2 .ln > span { transform: none; transition: none; }
 }
+
+/* burst screen shake (set from main.js) */
+#scene, main, .nav, .hud-chapter, .hud-next, .hud-toc, .hud-progress { translate: var(--shx, 0px) var(--shy, 0px); }

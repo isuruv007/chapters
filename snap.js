@@ -79,7 +79,9 @@ function init() {
     });
     markActive(i);
   }
-  const step = (dir) => go(nextFrom(dir));
+  const busy = () => !!(window.chapters && window.chapters.isBusy && window.chapters.isBusy());
+  // a story moment (tear, burst, reversal) is still playing: hold this stop until it finishes
+  const step = (dir) => { if (dir > 0 && busy()) return; go(nextFrom(dir)); };
 
   /* ---------- wheel / trackpad ---------- */
   const THRESH = 26;          // accumulated px before a gesture counts as intentional
@@ -167,6 +169,7 @@ function init() {
     const dy = tY0 - tY;
     const fresh = performance.now() - tT < 120;           // finger was still moving at release
     const flick = fresh && Math.abs(vel) > 0.35;
+    if (flick && vel > 0 && busy()) { go(startIdx); return; }
     if (flick) {
       // One swipe = one stop from where the swipe began (further only if the drag itself passed stops).
       const dir = Math.sign(vel);

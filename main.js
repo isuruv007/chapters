@@ -197,12 +197,12 @@ async function buildScene() {
       attribute vec4 aSeed;
       uniform vec3 uMouth, uDir, uPerp, uSide, uCamPos, uLightDir; uniform vec2 uCenter;
       uniform float uRockA, uRockW, uTapF, uSurfY, uRad, uTime, uPour, uScale, uSlow, uG;
-      varying float vA; varying float vShade; varying float vGlint; varying float vSunk; varying float vBack;
+      varying float vA; varying float vShade; varying float vGlint; varying float vSunk; varying float vBack; varying float vHaze;
       float rock(float t){ return uRockA * sin(uRockW * t); }
       float tapImp(float t){ return exp(-fract(t * uTapF) * 9.0); }
       float rate(float t){
         float r = max(sin(uRockW * t - 0.7), 0.0);
-        return uPour * (0.12 + 0.75 * r * r + 0.95 * tapImp(t));
+        return uPour;                                             // steady, smooth flow
       }
       void main(){
         float P = 2.4;
@@ -232,7 +232,9 @@ async function buildScene() {
         }
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = (0.0026 + aSeed.z * 0.005) * (fract(aSeed.w * 31.0) > 0.93 ? 1.8 : 1.0) * uScale / -mv.z;
+        float haze = step(0.86, fract(aSeed.w * 53.0));            // soft powder-dust core makes the stream read as one pour
+        gl_PointSize = mix((0.0026 + aSeed.z * 0.005) * (fract(aSeed.w * 31.0) > 0.93 ? 1.8 : 1.0), 0.02 + aSeed.z * 0.03, haze) * uScale / -mv.z;
+        vHaze = haze;
         vA = on * smoothstep(0.0, 0.004, tau) * (1.0 - smoothstep(0.35, 1.0, sink));
         vSunk = sk; vShade = aSeed.y;
         vGlint = step(0.9, fract(aSeed.z * 31.0 + uTime * (0.8 + aSeed.y)));
@@ -240,10 +242,11 @@ async function buildScene() {
         vBack = pow(max(dot(vd, -uLightDir), 0.0), 3.0);           // forward scattering: backlit grains glow
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uColor, uBack; varying float vA; varying float vShade; varying float vGlint; varying float vSunk; varying float vBack;
+      uniform vec3 uColor, uBack; varying float vA; varying float vShade; varying float vGlint; varying float vSunk; varying float vBack; varying float vHaze;
       void main(){
         vec2 d = gl_PointCoord - 0.5; float r = dot(d, d);
         if (r > 0.25 || vA < 0.01) discard;
+        if (vHaze > 0.5) { gl_FragColor = vec4(uColor * 1.1 + uBack * vBack * 0.6, vA * 0.07 * (1.0 - r * 4.0) * (1.0 - vSunk)); return; }
         vec3 c = uColor * (0.55 + vShade * 0.7);
         c += uBack * (0.35 + vBack * 1.4) * (1.0 - vSunk);
         c = mix(c, vec3(0.32, 0.11, 0.04), vSunk * 0.85);
@@ -336,21 +339,30 @@ async function buildScene() {
 
   /* burst: cola droplets (ballistic, wobbling, stretched by speed) + sparks with glass glitter + shockwave */
   const ND = lowEnd ? 700 : 1500;
-  const dropMat = new THREE.MeshPhysicalMaterial({ color: '#3a0f05', roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 1, envMapIntensity: 1.7, sheen: 0.4, sheenColor: new THREE.Color(COLA.accent) });
-  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), dropMat, ND);
+  const dropMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 1, envMapIntensity: 1.7, sheen: 0.4, sheenColor: new THREE.Color(COLA.accent) });
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), dropMat, ND);
   drops.frustumCulled = false;
   const D = [];
   for (let i = 0; i < ND; i++) {
     const y = GLASS.base + Math.random() * 0.6;
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.28;
-    const sp = 0.6 + Math.pow(Math.random(), 0.7) * 3.0;
+    const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+    const sp = 0.4 + Math.pow(Math.random(), 1.6) * 3.6;                  // heavy-tailed: most slow, a few fly far
+    const big = Math.random() < 0.06;                                    // a handful of big blobs, the rest spray
     D.push({
       home: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r),
-      vel: new THREE.Vector3((Math.cos(a) + (Math.random() - 0.5) * 0.8) * sp, (0.4 + Math.random() * 1.4) * sp * 0.7, (Math.sin(a) + (Math.random() - 0.5) * 0.8) * sp * 0.8),
-      size: 0.007 + Math.pow(Math.random(), 2.4) * 0.05, ph: Math.random() * 6.28, wob: 5 + Math.random() * 6,
-      rx: (Math.random() - 0.5) * 7, rz: -0.4 - Math.random() * 2.6, rainV: 0.9 + Math.random() * 1.4,
+      vel: new THREE.Vector3((Math.cos(a) + gauss() * 0.9) * sp, (0.3 + Math.random() * 1.5) * sp * 0.7, (Math.sin(a) + gauss() * 0.9) * sp * 0.8),
+      size: big ? 0.02 + Math.random() * 0.022 : 0.0025 + Math.pow(Math.random(), 3) * 0.016,
+      shape: new THREE.Vector3(0.75 + Math.random() * 0.5, 0.75 + Math.random() * 0.5, 0.75 + Math.random() * 0.5),
+      delay: Math.pow(Math.random(), 1.5) * 0.3,                         // released over time, not all at once
+      ph: Math.random() * 6.28, wob: 4 + Math.random() * 8,
+      // rain lane in camera space: x across the view, depth in front of the lens, own speed
+      rx: Math.random() * 2 - 1, rd: (big ? 3.2 : 1.6) + Math.pow(Math.random(), 0.7) * 4.0, rainV: 0.28 + Math.random() * 0.42,
     });
+    const tone = Math.random();
+    drops.setColorAt(i, new THREE.Color().setHSL(0.01 + Math.random() * 0.03, 0.85, tone < 0.08 ? 0.32 : 0.06 + Math.random() * 0.14));
   }
+  drops.instanceColor.needsUpdate = true;
   scene.add(drops);
 
   const sparkMat = new THREE.ShaderMaterial({
@@ -402,7 +414,7 @@ async function buildScene() {
         float r = length(vUv - 0.5) * 2.0;
         float rad = 1.0 - pow(1.0 - clamp(uB * 1.6, 0.0, 1.0), 3.0);
         float ring = exp(-pow((r - rad) / (0.03 + rad * 0.08), 2.0));
-        float core = exp(-r * r * 18.0) * (1.0 - smoothstep(0.0, 0.35, uB));
+        float core = exp(-r * r * 18.0) * smoothstep(0.0, 0.07, uB) * (1.0 - smoothstep(0.08, 0.35, uB)) * 0.7;
         float a = (ring * (1.0 - smoothstep(0.2, 0.62, uB)) + core) * step(0.002, uB);
         gl_FragColor = vec4(mix(uCol, vec3(1.0, 0.9, 0.75), core) * a, a);
       }`,
@@ -414,9 +426,9 @@ async function buildScene() {
   /* fine cola mist: thousands of tiny droplets that hang in the air after the burst */
   const mistMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uB: { value: 0 }, uDrift: { value: 0 }, uG: { value: 0 }, uTime: { value: 0 }, uOrigin: { value: new THREE.Vector3(0, 0.45, 0) }, uTarget: { value: new THREE.Vector3() }, uScale: { value: 600 }, uRain: { value: 0 }, uRainC: { value: new THREE.Vector3() } },
+    uniforms: { uB: { value: 0 }, uDrift: { value: 0 }, uG: { value: 0 }, uTime: { value: 0 }, uOrigin: { value: new THREE.Vector3(0, 0.45, 0) }, uTarget: { value: new THREE.Vector3() }, uScale: { value: 600 }, uRain: { value: 0 }, uRainC: { value: new THREE.Vector3() }, uCamMat: { value: new THREE.Matrix4() }, uHalfH: { value: 0.3 }, uAspect: { value: 1.6 } },
     vertexShader: /* glsl */`
-      attribute vec4 aSeed; uniform float uB, uDrift, uG, uTime, uScale, uRain; uniform vec3 uOrigin, uTarget, uRainC;
+      attribute vec4 aSeed; uniform float uB, uDrift, uG, uTime, uScale, uRain, uHalfH, uAspect; uniform vec3 uOrigin, uTarget, uRainC; uniform mat4 uCamMat;
       varying float vA; varying float vLit;
       void main(){
         float th = aSeed.x * 6.2831, ph = acos(2.0 * aSeed.y - 1.0);
@@ -428,16 +440,18 @@ async function buildScene() {
         pos += vec3(sin(uTime * 0.4 + aSeed.w * 50.0), sin(uTime * 0.3 + aSeed.x * 40.0), cos(uTime * 0.35 + aSeed.y * 40.0)) * 0.12 * e;
         float g = uG * uG * (3.0 - 2.0 * uG);
         // drizzle: the mist drifts down endlessly with the rain
-        float fall = (0.5 + aSeed.w * 0.9) * uTime + aSeed.x * 20.0;
-        float ry = uRainC.y + 3.0 - mod(fall, 6.0);
-        vec3 rp = vec3(uRainC.x + (aSeed.x - 0.5) * 7.0 + (ry - uRainC.y) * 0.12, ry, (aSeed.y - 0.5) * 5.0);
+        float dep = 1.2 + aSeed.y * 5.0;
+        float hh = uHalfH * dep * 1.15;
+        float fy = fract((0.2 + aSeed.w * 0.35) * uTime + aSeed.x * 7.0);
+        float yy = hh - fy * 2.0 * hh;
+        vec3 rp = (uCamMat * vec4((aSeed.x * 2.0 - 1.0) * hh * uAspect + yy * 0.08, yy, -dep, 1.0)).xyz;
         float rr = uRain * uRain * (3.0 - 2.0 * uRain);
         pos = mix(pos, rp, rr);
         pos = mix(pos, uTarget + (aSeed.xyz - 0.5) * 0.2 * (1.0 - g), g);
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = (0.004 + aSeed.w * 0.012) * uScale / -mv.z;
-        vA = step(0.001, uB) * (0.25 + 0.5 * aSeed.z) * (1.0 - g);
+        vA = step(0.001, uB) * (0.25 + 0.5 * aSeed.z) * (1.0 - g) * (1.0 - 0.65 * uRain);
         vLit = step(0.9, fract(aSeed.w * 13.0 + uTime * 0.3));
       }`,
     fragmentShader: /* glsl */`
@@ -504,6 +518,9 @@ async function buildScene() {
   const cCaus = new THREE.Color(), cClear = new THREE.Color('#d8f0ff'), cAmber = new THREE.Color('#ff8a3a');
   let last = performance.now(), time = 0, intro = 0, spinA = 0, photoF = 0, orbitA = 0, zoomPh = 0, baseFov = 35;
   const SPRING = ['sx', 'sy', 'sz', 'rx', 'ry', 'rz'];
+  const PACE = { tear: 0.5, burst: 0.28, rain: 0.45, gather: 0.3 };      // units per second → tear 2 s, burst ~3.5 s, reversal ~3.3 s
+  let chaptersBusy = false;
+  window.chapters.isBusy = () => chaptersBusy;
   const sv0 = Object.fromEntries(SPRING.map((k) => [k, 0]));       // spring velocities
   const prev = { rx: 0, ry: 0, rz: 0, sx: 0, sy: 0 };
   const rainP = new THREE.Vector3(), rainVel = new THREE.Vector3();
@@ -547,13 +564,20 @@ async function buildScene() {
     const y = lenis ? lenis.animatedScroll : scrollY;
     const tgt = poseAt(y);
     const k = reduced || window.chapters.settle ? 1 : 1 - Math.exp(-dt * 6);
+    let busy = false;
     for (const key of KEYS) {
-      if (SPRING.includes(key) && k < 1) {
-        // under-damped spring: the sachet overshoots a little and settles, like a real object handed around
-        const acc = (tgt[key] - cur[key]) * 42 - sv0[key] * 10.5;
+      if (PACE[key] && k < 1) {
+        // story moments play at their own speed (seconds, not scroll pixels), so you see them happen
+        const d = tgt[key] - cur[key], step = PACE[key] * dt;
+        cur[key] += Math.abs(d) <= step ? d : Math.sign(d) * step;
+        if (Math.abs(d) > 0.03) busy = true;
+      } else if (SPRING.includes(key) && k < 1) {
+        // near-critically damped: smooth, no wobble
+        const acc = (tgt[key] - cur[key]) * 30 - sv0[key] * 10.5;
         sv0[key] += acc * dt; cur[key] += sv0[key] * dt;
       } else { cur[key] += (tgt[key] - cur[key]) * k; if (SPRING.includes(key)) sv0[key] = 0; }
     }
+    chaptersBusy = busy;
     intro = Math.min(1, intro + dt * 0.6);
     const ie = 1 - Math.pow(1 - intro, 3);
     const calm = reduced ? 0 : 1;
@@ -575,6 +599,14 @@ async function buildScene() {
     target.set(cur.lookX, cur.lookY, 0);
     camera.position.set(target.x + Math.sin(camT) * camD, target.y + cur.camY * camD, target.z + Math.cos(camT) * camD);
     camera.lookAt(target);
+    {
+      const bb = cur.burst, gg = cur.gather;
+      const sh = calm && bb > 0.002 && bb < 0.98 && gg < 0.01 ? Math.exp(-Math.pow((bb - 0.1) / 0.09, 2)) + 0.25 * (1 - bb) * Math.min(1, bb * 10) : 0;
+      if (sh > 0.002) {
+        camera.position.x += Math.sin(time * 47) * 0.03 * sh; camera.position.y += Math.sin(time * 59 + 1) * 0.025 * sh;
+        camera.rotateZ(Math.sin(time * 37 + 2) * 0.02 * sh);
+      }
+    }
     const W = innerWidth, H = innerHeight;
     if (Math.abs(cur.offX) > 0.001) camera.setViewOffset(W, H, -cur.offX * W, 0, W, H); else camera.clearViewOffset();
     camera.updateMatrixWorld();
@@ -590,9 +622,9 @@ async function buildScene() {
     spinA += cur.spin * dt * calm;
     if (cur.spin < 0.05) spinA += (Math.round(spinA / (Math.PI * 2)) * Math.PI * 2 - spinA) * k * 0.5;
     const tapPhase = (time * TAP_F) % 1;
-    const tap = cur.pour > 0.1 && calm ? Math.sin(tapPhase * 60) * Math.exp(-tapPhase * 10) * 0.035 * Math.min(1, cur.pour * 2) : 0;
-    sachet.group.position.set(cur.sx, cur.sy + Math.sin(time * 0.9) * 0.025 * calm + tap * 0.3, cur.sz);
-    const rockA = calm ? 0.09 * THREE.MathUtils.smoothstep(cur.pour, 0.05, 0.4) : 0;
+    const tap = 0;
+    sachet.group.position.set(cur.sx, cur.sy + Math.sin(time * 0.9) * 0.025 * calm * (1 - Math.min(1, cur.pour * 2) * 0.7), cur.sz);
+    const rockA = 0;
     const rockNow = rockA * Math.sin(ROCK_W * time);
     sachet.group.rotation.set(cur.rx, cur.ry + spinA, cur.rz + Math.sin(time * 0.6) * 0.02 * calm + tap + rockNow);
     sachet.group.scale.setScalar(sv * (1 + sealFlash * 0.035));
@@ -623,6 +655,8 @@ async function buildScene() {
 
     /* glass + water */
     glass.group.position.set(cur.gx, (1 - Math.min(1, cur.gs)) * -0.4, 0);
+    const tremble = calm && cur.burst > 0.001 && cur.burst < 0.12 ? (1 - cur.burst / 0.12) * 0.012 : 0;
+    if (tremble) { glass.group.position.x += Math.sin(time * 70) * tremble; glass.group.position.z += Math.sin(time * 83 + 1) * tremble; }
     glass.group.scale.setScalar(Math.min(1, 0.6 + 0.4 * Math.max(0, cur.gs)));
     glass.setFill(cur.fill);
     glass.setMix(cur.mix);
@@ -671,13 +705,15 @@ async function buildScene() {
     const on = b > 0.002 && g < 0.999;
     drops.visible = on;
     if (on) {
-      const e = 1 - Math.pow(1 - Math.min(1, b), 2.2);
-      const t = e * 0.9 + cur.drift * 0.1;
-      const tg = Math.min(t, 0.9);
       const gE = g * g * (3 - 2 * g);
       const speedK = Math.max(0, 1 - b) * Math.min(1, b * 6);
+      const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), aspect = camera.aspect;
       for (let i = 0; i < ND; i++) {
         const d = D[i];
+        const bi = THREE.MathUtils.clamp((b - d.delay) / (1 - d.delay), 0, 1);
+        const e = 1 - Math.pow(1 - bi, 2.2);
+        const t = e * 0.9 + cur.drift * 0.1;
+        const tg = Math.min(t, 0.9);
         tmpV.copy(d.home).addScaledVector(d.vel, t);
         tmpV.y -= 0.6 * tg * tg;
         tmpV.y += Math.sin(time * 0.7 + d.ph) * 0.05 * e;
@@ -685,20 +721,20 @@ async function buildScene() {
         vel.copy(d.vel); vel.y -= 1.2 * tg;
         let stretch = 1 + speedK * 1.8;
         if (R > 0.001) {
-          // electrolyte rain: endless slow-motion fall through a volume around the camera's target, slight wind
-          const span = 6;
-          const fall = d.rainV * time + d.ph * 3;
-          const ry = target.y + span / 2 - (((fall % span) + span) % span);
-          rainP.set(d.rx + (ry - target.y) * 0.12, 0, d.rz).applyAxisAngle(up, camT); rainP.x += target.x; rainP.y = ry; rainP.z += target.z;   // volume sits beyond the target, away from the lens
+          // electrolyte rain, in CAMERA space so it always falls from the top of the screen to the bottom
+          const hh = halfH * d.rd * 1.15, hw = hh * aspect;
+          const f = (d.rainV * time + d.ph) % 1;                                 // screen-heights per second
+          const yy = hh - f * 2 * hh;
+          rainP.set(d.rx * hw + yy * 0.08, yy, -d.rd).applyMatrix4(camera.matrixWorld);
           tmpV.lerp(rainP, R * R * (3 - 2 * R));
-          vel.lerp(rainVel.set(0.12 * d.rainV, -d.rainV, 0), R);
-          stretch = THREE.MathUtils.lerp(stretch, 1 + d.rainV * 0.45, R);
+          vel.lerp(rainVel.set(0.08, -1, 0), R);
+          stretch = THREE.MathUtils.lerp(stretch, 1.6 + d.rainV * 2.2, R);
         }
         tmpV.lerp(gatherT, gE);
-        const sz = d.size * (0.35 + 0.65 * Math.min(1, b * 4)) * (1 - R * 0.35) * (1 - gE * gE);
-        const wob = 1 + Math.sin(time * d.wob + d.ph) * 0.12 * (1 - speedK) * (1 - R);
+        const sz = d.size * Math.min(1, bi * 5) * (1 - R * 0.45) * (1 - gE * gE);
+        const wob = 1 + Math.sin(time * d.wob + d.ph) * 0.14 * (1 - speedK) * (1 - R);
         q.setFromUnitVectors(up, vel.normalize());
-        s3.set(sz * wob, (sz * stretch) / wob, sz * wob);
+        s3.set(sz * wob * d.shape.x, (sz * stretch * d.shape.y) / wob, sz * wob * d.shape.z);
         m4.compose(tmpV, q, s3);
         drops.setMatrixAt(i, m4);
       }
@@ -714,7 +750,7 @@ async function buildScene() {
     wave.quaternion.copy(camera.quaternion);
     const mu = mistMat.uniforms;
     mist.visible = b > 0.002 && g < 0.999;
-    mu.uB.value = b; mu.uDrift.value = cur.drift; mu.uG.value = g; mu.uTime.value = time; mu.uRain.value = R; mu.uRainC.value.copy(target);
+    mu.uB.value = b; mu.uDrift.value = cur.drift; mu.uG.value = g; mu.uTime.value = time; mu.uRain.value = R; mu.uRainC.value.copy(target); mu.uCamMat.value.copy(camera.matrixWorld); mu.uHalfH.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); mu.uAspect.value = camera.aspect;
     mu.uOrigin.value.set(cur.gx, 0.45, 0); mu.uTarget.value.copy(gatherT);
     const stU = streakMat.uniforms;
     const flow = THREE.MathUtils.smoothstep(b, 0.75, 1) * (1 - g) * (1 - R * 0.6);
@@ -722,6 +758,13 @@ async function buildScene() {
     stU.uB.value = b; stU.uFlow.value = flow; stU.uG.value = g; stU.uTime.value = time;
     stU.uOrigin.value.set(cur.gx, 0.45, 0);
     const flash = b > 0.002 && b < 0.9 ? Math.exp(-Math.pow((b - 0.16) / 0.12, 2)) * 0.38 : 0;
+    /* screen shake: a rumble as the glass gives, a hard jolt on the pop, decaying through the slow-motion */
+    const shake = calm && cur.burst > 0.002 && cur.burst < 0.98 && g < 0.01 ? (Math.exp(-Math.pow((b - 0.1) / 0.09, 2)) * 1.0 + 0.25 * (1 - b) * Math.min(1, b * 10)) : 0;
+    if (shake > 0.002) {
+      const n = (f1, f2, ph) => Math.sin(time * f1 + ph) * 0.6 + Math.sin(time * f2 + ph * 2.3) * 0.4;
+      root.style.setProperty('--shx', (n(53, 91, 0.3) * shake * 14).toFixed(2) + 'px');
+      root.style.setProperty('--shy', (n(61, 83, 1.7) * shake * 10).toFixed(2) + 'px');
+    } else if (root.style.getPropertyValue('--shx')) { root.style.removeProperty('--shx'); root.style.removeProperty('--shy'); }
 
     /* hotspot + focal spotlight, projected to the screen */
     const ai = nearestIndex(tgt);
