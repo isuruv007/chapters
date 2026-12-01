@@ -105,7 +105,7 @@ function studioEnvironment() {
 async function buildScene() {
   if (document.fonts) {
     await Promise.race([
-      Promise.all(['400 100px "Archivo Black"', '900 extra-condensed 100px Archivo', '800 40px Archivo', '600 20px Inter'].map((f) => document.fonts.load(f))),
+      Promise.all(['400 100px "Archivo Black"', 'italic 900 100px Archivo', '900 100px Archivo', '800 40px Archivo', '600 20px Inter', '500 20px Inter'].map((f) => document.fonts.load(f))),
       new Promise((r) => setTimeout(r, 2500)),
     ]);
   }

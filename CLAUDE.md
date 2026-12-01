@@ -1,6 +1,6 @@
 # chapters
 
-Interactive demo site for CHAPTERS, a fictional powdered-electrolyte sachet brand (one flavour: Cola). Built on the PRIMO playbook (`~/Projects/primo`, skill `interactive-product-site`).
+Interactive site for **ur mate.** electrolytes (Cola) by CHAPTERS Australia — the user's real product. Sachet = stick pack (~15.6 × 3.1 cm) matching the product photo: glossy black film, italic "ur mate." + red dot, ELECTROLYTES with red rules, red COLA pill, red cola wave with bubbles, green book-and-sprout CHAPTERS Australia mark, black left crimp / red right crimp, back fin seal. Nutrition figures on the site and pack back are PLACEHOLDERS until the user supplies real ones. Built on the PRIMO playbook (`~/Projects/primo`, skill `interactive-product-site`).
 
 ## Stack
 - Static HTML/CSS/JS, no build step. Three.js r170 (importmap `three` → `./vendor/three.module.min.js`), Lenis 1.1.13.
@@ -27,7 +27,7 @@ Motion modelled on frame-stepped stock previews (Storyblocks, watermarked, refer
 - Rendering goes through EffectComposer (vendor/postprocessing): RenderPass → UnrealBloom → lens (fringing, grain, vignette) → OutputPass (tone mapping). Use `composer.render()`, not `renderer.render()`.
 - Headless SwiftShader runs ~3 fps: wait ≥3 s per screenshot or text/flip animations look missing.
 - Keep reduced-motion, no-WebGL fallback, 390px mobile, zero console errors, no horizontal overflow.
-- CHAPTERS is fictional: keep the footer disclaimer; the join form sends nothing.
+- Real brand (not fictional): footer says design preview + placeholder nutrition; the join form sends nothing.
 - Long-form notes, decisions and history live in the vault (~/vault/chapters/), not here.
 
 ## graphify

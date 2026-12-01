@@ -1,6 +1,6 @@
 # CHAPTERS — interactive product demo
 
-A scroll-driven, code-built 3D story for a fictional electrolyte sachet (Cola): the wordmark, the tear, a slow-motion revolving pour into a glass of water, the glass bursting into energy (run, ultra, swim, work), then everything gathering back into the sachet for the ingredients and the flavour.
+A scroll-driven, code-built 3D story for **ur mate.** electrolytes (Cola) by CHAPTERS Australia: the wordmark, the tear, a slow-motion revolving pour into a glass of water, the glass bursting into energy (run, ultra, swim, work), then everything gathering back into the sachet for the ingredients and the flavour.
 
 Static site, no build step: open with any static server, e.g. `python3 -m http.server 5174`.
 
@@ -8,4 +8,4 @@ Static site, no build step: open with any static server, e.g. `python3 -m http.s
 - Fonts: Archivo, Archivo Black, Inter (SIL Open Font License), self-hosted in `fonts/`.
 - Photos: Unsplash (Unsplash License), stored in `img/`.
 
-CHAPTERS is a fictional brand. This is a design and interaction demo: nothing is for sale and no form sends data.
+Design preview: nutrition figures are placeholders and the early-access form sends nothing yet.

@@ -126,6 +126,7 @@ h2.giant { font-size: clamp(96px, 17vw, 300px); line-height: .8; }
 /* footer */
 .footer { position: relative; z-index: 5; padding: 80px var(--gutter) 90px; border-top: 1px solid var(--line); background: rgba(11,9,9,.85); }
 .footer-brand { font-size: clamp(90px, 24vw, 420px); line-height: .78; margin-bottom: 30px; color: var(--text); }
+.footer-sub { font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--text) !important; margin-bottom: 14px; }
 .footer p { color: var(--muted); font-size: 13px; max-width: 640px; }
 .footer .credits { margin-top: 8px; opacity: .7; }
 
@@ -137,7 +138,7 @@ h2.giant { font-size: clamp(96px, 17vw, 300px); line-height: .8; }
 .ingredients li[data-reveal]:nth-child(6) { transition-delay: .3s; }
 
 /* no WebGL: flat sachet and photo backgrounds */
-.no-webgl .fallback-sachet { display: block; position: absolute; left: 50%; top: 50%; height: 62vh; transform: translate(-50%, -50%) rotate(-78deg); }
+.no-webgl .fallback-sachet { display: block; position: absolute; left: 50%; top: 45%; width: min(90vw, 900px); transform: translate(-50%, -50%) rotate(-8deg); }
 .no-webgl .chap { background: center / cover no-repeat; }
 .no-webgl .chap[data-bg="img/run.jpg"] { background-image: linear-gradient(90deg, rgba(11,9,9,.85), rgba(11,9,9,.2)), url(img/run.jpg); }
 .no-webgl .chap[data-bg="img/ultra.jpg"] { background-image: linear-gradient(270deg, rgba(11,9,9,.85), rgba(11,9,9,.2)), url(img/ultra.jpg); }

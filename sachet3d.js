@@ -1,5 +1,5 @@
 /* CHAPTERS — the one shared product module.
-   Sachet: laminated film pouch — pillow shape with powder lumps, knurled crimp seals with zig-zag cut
+   Sachet: "ur mate." electrolytes stick pack by CHAPTERS Australia — glossy printed film — pillow shape with powder lumps, knurled crimp seals with zig-zag cut
    edges, film crinkle normal map, matte print with spot-gloss wordmark and metallic stripe, foil inside,
    a ragged tear line, a strip that flutters off (damped spring) and a mouth that opens (morph target).
    Glass: thin reflective shell with Fresnel rim and condensation droplets (normal + roughness maps);
@@ -15,7 +15,8 @@ export const COLA = {
   water: '#e6f3ff', liquid: '#a8390f', liquidTint: '#ffb48a', foam: '#d9b394',
 };
 
-export const SACHET = { w: 0.62, h: 1.2, seal: 0.075, side: 0.024, depth: 0.05, tearFromTop: 0.115 };
+// stick pack ≈ 15.6 × 3.1 cm (glass = 12 cm tall)
+export const SACHET = { w: 0.26, h: 1.3, seal: 0.075, side: 0.004, depth: 0.04, tearFromTop: 0.1 };
 export const GLASS = { r0: 0.29, r1: 0.37, H: 1.0, wall: 0.024, base: 0.075 };
 
 const TAU = Math.PI * 2;
@@ -55,181 +56,229 @@ function normalCanvas(hf, W, H, strength, wrapX = false) {
   return c;
 }
 
-/* ------------------------------------------------------------------ label canvases */
-const CW = 1024;
-const CH = Math.round(CW * SACHET.h / SACHET.w);
-const px = (v) => (v / SACHET.h) * CH;
-const TEAR_Y = px(SACHET.tearFromTop);
+/* ------------------------------------------------------------------ label canvases
+   The real product: "ur mate." electrolytes by CHAPTERS Australia — a long stick pack in glossy black
+   film. Canvas X runs along the LENGTH (left end → torn end), canvas Y across the width. */
+const CW = 2400;
+const CH = Math.round(CW * SACHET.w / SACHET.h);
+const L = (v) => (v / SACHET.h) * CW;            // world length → canvas px
+const SEAL = L(SACHET.seal), TEAR = CW - L(SACHET.tearFromTop);
+const RED = '#e1141c', RED_D = '#6a0508';
 
-export const WORD_FONT = (S) => `900 extra-condensed ${S}px Archivo, "Archivo Black", Impact, sans-serif`;
-function fitWordmark(ctx, text, length, maxCap) {
-  ctx.font = WORD_FONT(100);
-  const m = ctx.measureText(text).width;
-  const S = maxCap / 0.72;
-  const sx = Math.min(1, length / (m * S / 100));
-  return { S, sx };
+export const WORD_FONT = (S) => `italic 900 ${S}px Archivo, "Archivo Black", Impact, sans-serif`;
+
+function spaced(g, text, x, y, spacing) {            // letter-spaced text centred on x
+  const w = [...text].reduce((a, ch) => a + g.measureText(ch).width + spacing, -spacing);
+  let cx = x - w / 2;
+  for (const ch of text) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + spacing; }
+  return w;
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+function crimpEnds(g, mode) {
+  // left end: black crimp; right end: red → black crimp; ridges run across the width
+  const ends = [[0, SEAL, mode === 'color' ? ['#1a1a1a', '#0c0c0c'] : null], [CW - SEAL, CW, mode === 'color' ? [RED, '#2a0204'] : null]];
+  for (const [a, b, cols] of ends) {
+    if (mode === 'color') {
+      const gr = g.createLinearGradient(0, 0, 0, CH);
+      gr.addColorStop(0, cols[1]); gr.addColorStop(0.35, cols[0]); gr.addColorStop(0.75, cols[0]); gr.addColorStop(1, cols[1]);
+      g.fillStyle = gr; g.fillRect(a, 0, b - a, CH);
+      for (let x = a; x < b; x += 9) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x, 0, 3, CH); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 4, 0, 3, CH); }
+    } else { g.fillStyle = mode === 'rough' ? '#707070' : '#3a3a3a'; g.fillRect(a, 0, b - a, CH); }
+  }
 }
 
-function drawFront(mode, accent) {
+function wave(g, mode) {
+  const y0 = CH * 0.8;
+  const edge = (x) => y0 + Math.sin(x * 0.0042 + 0.6) * CH * 0.045 + Math.sin(x * 0.011 + 2) * CH * 0.018 - Math.max(0, (x - CW * 0.55) / CW) * CH * 0.18;
+  g.beginPath(); g.moveTo(SEAL, CH);
+  for (let x = SEAL; x <= CW - SEAL; x += 8) g.lineTo(x, edge(x));
+  g.lineTo(CW - SEAL, CH); g.closePath();
+  if (mode !== 'color') { g.fillStyle = mode === 'rough' ? '#1c1c1c' : '#000'; g.fill(); return; }
+  const gr = g.createLinearGradient(0, CH * 0.6, 0, CH);
+  gr.addColorStop(0, '#ff2a2a'); gr.addColorStop(0.25, RED); gr.addColorStop(1, RED_D);
+  g.fillStyle = gr; g.fill();
+  g.save(); g.clip();
+  for (let i = 0; i < 220; i++) {                   // carbonation bubbles inside the cola wave, denser to the right
+    const x = SEAL + Math.pow(rand(), 0.6) * (CW - SEAL * 2), y = edge(x) + 10 + rand() * (CH - edge(x));
+    const r = 3 + Math.pow(rand(), 2.5) * 26;
+    const b = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    b.addColorStop(0, 'rgba(255,200,170,.75)'); b.addColorStop(0.5, 'rgba(255,70,50,.25)'); b.addColorStop(0.9, 'rgba(90,0,0,.35)'); b.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = b; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(255,150,130,.85)'; g.lineWidth = 4;              // glossy crest highlight
+  g.beginPath(); for (let x = SEAL; x <= CW - SEAL; x += 8) { const y = edge(x) + 2; x === SEAL ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
+}
+
+function chaptersLogo(g, cx, cy, s) {
+  g.save(); g.translate(cx, cy); g.scale(s, s);
+  g.strokeStyle = '#3f9b52'; g.fillStyle = '#3f9b52'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+  // open book
+  g.beginPath(); g.moveTo(-62, 10); g.quadraticCurveTo(-30, -2, 0, 18); g.quadraticCurveTo(30, -2, 62, 10); g.lineTo(62, 44); g.quadraticCurveTo(30, 32, 0, 52); g.quadraticCurveTo(-30, 32, -62, 44); g.closePath(); g.stroke();
+  g.beginPath(); g.moveTo(0, 18); g.lineTo(0, 52); g.stroke();
+  // sprout with two leaves
+  g.beginPath(); g.moveTo(0, 14); g.quadraticCurveTo(-2, -14, 2, -34); g.stroke();
+  const leaf = (dir) => { g.beginPath(); g.moveTo(1, -18); g.quadraticCurveTo(dir * 18, -58, dir * 46, -40); g.quadraticCurveTo(dir * 28, -12, 1, -18); g.fill(); };
+  leaf(-1); leaf(1);
+  g.restore();
+}
+
+function drawFront(mode) {
   const c = document.createElement('canvas'); c.width = CW; c.height = CH;
   const g = c.getContext('2d');
-  const P = {
-    color: { bg0: '#1c1819', bg1: '#0c0a0b', seal: '#2a2526', ink: COLA.ink, stripe: accent, stripeInk: '#160606', small: '#bdb5ad', dim: '#7d746d', line: 'rgba(255,255,255,.35)' },
-    rough: { bg0: '#a0a0a0', bg1: '#a0a0a0', seal: '#6a6a6a', ink: '#1e1e1e', stripe: '#4a4a4a', stripeInk: '#606060', small: '#707070', dim: '#909090', line: '#909090' },
-    metal: { bg0: '#262626', bg1: '#262626', seal: '#9a9a9a', ink: '#000000', stripe: '#a8a8a8', stripeInk: '#202020', small: '#202020', dim: '#262626', line: '#262626' },
-  }[mode];
+  const K = { color: 1, rough: 0, metal: 0 }[mode];
+  // glossy black film
+  if (mode === 'color') {
+    const gr = g.createLinearGradient(0, 0, 0, CH);
+    gr.addColorStop(0, '#0c0b0c'); gr.addColorStop(0.45, '#17151a'); gr.addColorStop(1, '#060506');
+    g.fillStyle = gr;
+  } else g.fillStyle = mode === 'rough' ? '#2a2a2a' : '#000';
+  g.fillRect(0, 0, CW, CH);
+  wave(g, mode);
+  crimpEnds(g, mode);
+  // red stripe just inside the left crimp
+  g.fillStyle = mode === 'color' ? RED : mode === 'rough' ? '#202020' : '#000';
+  g.fillRect(SEAL + 18, 0, 26, CH);
 
-  const seal = px(SACHET.seal);
-  const grd = g.createLinearGradient(0, 0, CW, CH);
-  grd.addColorStop(0, P.bg0); grd.addColorStop(1, P.bg1);
-  g.fillStyle = grd; g.fillRect(0, 0, CW, CH);
-  if (mode === 'color') for (let i = 0; i < 30000; i++) { g.fillStyle = `rgba(255,255,255,${0.01 + rand() * 0.025})`; g.fillRect(rand() * CW, rand() * CH, 1.4, 1.4); }
+  // printed condensation droplets (part of the artwork)
+  if (mode !== 'metal') for (let i = 0; i < 260; i++) {
+    const x = SEAL + 60 + rand() * (CW - SEAL * 2 - 120), y = rand() * CH * 0.75;
+    const r = 2 + Math.pow(rand(), 3) * 13;
+    if (mode === 'color') {
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x + r * 0.15, y + r * 0.2, r, 0, TAU); g.fill();
+      const dg = g.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r);
+      dg.addColorStop(0, 'rgba(255,255,255,.95)'); dg.addColorStop(0.25, 'rgba(255,255,255,.25)'); dg.addColorStop(0.7, 'rgba(120,120,130,.12)'); dg.addColorStop(1, 'rgba(255,255,255,.35)');
+      g.fillStyle = dg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    } else { g.fillStyle = '#080808'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+  }
 
-  // seals: unprinted metallised film
-  g.fillStyle = P.seal; g.fillRect(0, 0, CW, seal); g.fillRect(0, CH - seal, CW, seal);
+  const ink = mode === 'color' ? '#ffffff' : mode === 'rough' ? '#4a4a4a' : '#000';
+  // wordmark: "ur mate" heavy italic + red dot
+  const wx = SEAL + 120, wb = CH * 0.55;
+  g.font = WORD_FONT(Math.round(CH * 0.58));
+  g.fillStyle = ink; g.textBaseline = 'alphabetic';
+  g.fillText('ur mate', wx, wb);
+  const ww = g.measureText('ur mate').width;
+  g.fillStyle = mode === 'color' ? RED : ink;
+  g.beginPath(); g.arc(wx + ww + CH * 0.06, wb - CH * 0.045, CH * 0.048, 0, TAU); g.fill();
+  const mid = wx + ww * 0.52;
+  // ELECTROLYTES with red rules
+  g.fillStyle = ink; g.font = `800 ${Math.round(CH * 0.105)}px Archivo, sans-serif`;
+  const ew = spaced(g, 'ELECTROLYTES', mid - 0, CH * 0.71, CH * 0.022);
+  g.fillStyle = mode === 'color' ? RED : ink;
+  g.fillRect(mid - ew / 2 - CH * 0.42, CH * 0.675, CH * 0.36, 6);
+  g.fillRect(mid + ew / 2 + CH * 0.06, CH * 0.675, CH * 0.36, 6);
+  // COLA pill
+  const pw = CH * 0.78, ph = CH * 0.15;
+  if (mode === 'color') {
+    const pg = g.createLinearGradient(0, CH * 0.76, 0, CH * 0.76 + ph);
+    pg.addColorStop(0, '#ff3434'); pg.addColorStop(1, '#a30a10');
+    g.fillStyle = pg;
+  } else g.fillStyle = ink;
+  roundRect(g, mid - pw / 2, CH * 0.755, pw, ph, ph / 2); g.fill();
+  if (mode === 'color') { g.strokeStyle = 'rgba(40,0,0,.9)'; g.lineWidth = 5; g.stroke(); g.strokeStyle = 'rgba(255,140,120,.6)'; g.lineWidth = 2; roundRect(g, mid - pw / 2 + 4, CH * 0.755 + 3, pw - 8, ph * 0.5, ph / 3); g.stroke(); }
+  g.fillStyle = mode === 'color' ? '#ffffff' : ink; g.font = `900 ${Math.round(CH * 0.11)}px Archivo, sans-serif`;
+  spaced(g, 'COLA', mid, CH * 0.755 + ph * 0.77, CH * 0.018);
 
-  const margin = 56;
-  const length = CH - seal * 2 - margin * 2;
-  const { S, sx } = fitWordmark(g, 'CHAPTERS', length, CW * 0.42);
-  const cap = 0.72 * S, base = 48 + cap;
-  g.save(); g.translate(base, CH - seal - margin); g.rotate(-Math.PI / 2); g.scale(sx, 1);
-  g.font = WORD_FONT(S); g.textBaseline = 'alphabetic'; g.fillStyle = P.ink; g.fillText('CHAPTERS', 0, 0);
-  g.restore();
-
-  const sx0 = base + 34, sw = 92;
-  g.fillStyle = P.stripe; g.fillRect(sx0, seal, sw, CH - seal * 2);
-  g.save(); g.translate(sx0 + sw * 0.68, CH - seal - margin); g.rotate(-Math.PI / 2);
-  g.fillStyle = P.stripeInk; g.font = '800 46px Archivo, "Arial Black", sans-serif';
-  g.fillText('COLA  ·  ELECTROLYTE DRINK MIX  ·  N°01', 0, 0);
-  g.restore();
-
-  const rx = sx0 + sw + 44, rw = CW - rx - 52;
-  g.strokeStyle = P.ink; g.lineWidth = 7;
-  g.beginPath(); g.arc(rx + 62, seal + 150, 58, 0, TAU); g.stroke();
-  g.fillStyle = P.ink; g.font = '64px "Archivo Black", sans-serif'; g.textAlign = 'center';
-  g.fillText('C.', rx + 64, seal + 173); g.textAlign = 'left';
-
-  let y = seal + 330;
-  g.fillStyle = P.ink; g.font = '800 58px Archivo, sans-serif';
-  ['ELECTRO-', 'LYTE', 'DRINK MIX'].forEach((t) => { g.fillText(t, rx, y); y += 60; });
-  y += 30;
-  g.fillStyle = P.stripe; g.font = '62px "Archivo Black", sans-serif'; g.fillText('COLA', rx, y); y += 30;
-  g.fillStyle = P.line; g.fillRect(rx, y, rw, 3); y += 70;
-  g.font = '700 32px Archivo, sans-serif';
-  [['SODIUM', '500 MG'], ['POTASSIUM', '200 MG'], ['MAGNESIUM', '60 MG'], ['CHLORIDE', '780 MG'], ['SUGAR', '0 G']].forEach(([k, v]) => {
-    g.fillStyle = P.small; g.fillText(k, rx, y);
-    g.fillStyle = P.ink; g.textAlign = 'right'; g.fillText(v, rx + rw, y); g.textAlign = 'left';
-    y += 50;
-  });
-  g.fillStyle = P.line; g.fillRect(rx, y - 18, rw, 2);
-  g.fillStyle = P.dim; g.font = '600 26px Inter, Archivo, sans-serif';
-  g.fillText('1 SACHET  ·  500 ML WATER', rx, CH - seal - 140);
-  g.fillText('NET WT 7 G (0.25 OZ)', rx, CH - seal - 100);
-  if (mode === 'color') { g.fillStyle = P.ink; g.globalAlpha = 0.1; g.font = '160px "Archivo Black", sans-serif'; g.fillText('01', rx - 6, CH - seal - 200); g.globalAlpha = 1; }
-
-  g.strokeStyle = P.line; g.lineWidth = 3; g.setLineDash([16, 12]);
-  g.beginPath(); g.moveTo(rx - 10, TEAR_Y + 26); g.lineTo(CW, TEAR_Y + 26); g.stroke(); g.setLineDash([]);
-  g.fillStyle = P.small; g.font = '700 22px Archivo, sans-serif'; g.fillText('TEAR HERE  ▸', rx, TEAR_Y + 10);
+  // right panel: divider + CHAPTERS Australia mark
+  const rx = CW - SEAL - L(0.21);
+  g.fillStyle = mode === 'color' ? 'rgba(255,255,255,.28)' : ink; g.fillRect(rx, CH * 0.12, 3, CH * 0.56);
+  const lx = rx + L(0.1);
+  if (mode === 'color') chaptersLogo(g, lx, CH * 0.27, CH * 0.0028 * 100 / 100 * 1.0);
+  g.fillStyle = ink; g.font = `600 ${Math.round(CH * 0.085)}px Inter, Archivo, sans-serif`;
+  spaced(g, 'CHAPTERS', lx, CH * 0.52, CH * 0.01);
+  g.fillStyle = mode === 'color' ? '#bdbdbd' : ink; g.font = `500 ${Math.round(CH * 0.04)}px Inter, sans-serif`;
+  spaced(g, 'AUSTRALIA', lx, CH * 0.6, CH * 0.012);
+  // tear notches at both long edges
+  if (mode === 'color') { g.fillStyle = '#000'; [[0, 1], [CH, -1]].forEach(([y, d]) => { g.beginPath(); g.moveTo(TEAR - 10, y); g.lineTo(TEAR, y + d * 16); g.lineTo(TEAR + 10, y); g.fill(); }); }
   return c;
 }
 
-function drawBack(accent) {
+function drawBack() {
   const c = document.createElement('canvas'); c.width = CW; c.height = CH;
   const g = c.getContext('2d');
-  const seal = px(SACHET.seal);
-  g.fillStyle = '#121011'; g.fillRect(0, 0, CW, CH);
-  for (let i = 0; i < 22000; i++) { g.fillStyle = `rgba(255,255,255,${0.012 + rand() * 0.02})`; g.fillRect(rand() * CW, rand() * CH, 1.4, 1.4); }
-  g.fillStyle = '#2a2526'; g.fillRect(0, 0, CW, seal); g.fillRect(0, CH - seal, CW, seal);
-  const L = 80, R = CW - 80;
-  let y = seal + 170;
-  g.fillStyle = COLA.ink; g.font = '120px "Archivo Black", sans-serif'; g.fillText('CHAPTERS', L, y);
-  y += 70;
-  g.fillStyle = accent; g.font = '800 44px Archivo, sans-serif'; g.fillText('EVERY CHAPTER NEEDS FUEL.', L, y);
-  y += 90;
-  g.fillStyle = '#cfc7bf'; g.font = '500 30px Inter, sans-serif';
-  ['Tear. Pour into 500 ml of cold water.', 'Stir for ten seconds. Drink.', 'Before, during or after the hard part.'].forEach((t) => { g.fillText(t, L, y); y += 46; });
-  y += 50;
-  const pw = R - L, ph = 640;
-  g.fillStyle = '#efe9e2'; g.fillRect(L, y, pw, ph);
-  g.fillStyle = '#111'; g.font = '900 54px Archivo, sans-serif'; g.fillText('Nutrition Facts', L + 30, y + 70);
-  g.fillRect(L + 30, y + 92, pw - 60, 12);
-  g.font = '600 28px Inter, sans-serif'; g.fillText('Serving size 1 sachet (7 g)', L + 30, y + 140);
-  g.fillRect(L + 30, y + 160, pw - 60, 5);
-  const rows = [['Calories', '10'], ['Total sugars', '0 g'], ['Sodium', '500 mg'], ['Chloride', '780 mg'], ['Potassium', '200 mg'], ['Magnesium', '60 mg'], ['Caffeine', '0 mg']];
-  let ry = y + 210;
-  rows.forEach(([k, v], i) => {
-    g.font = (i === 0 ? '900 34px' : '600 30px') + ' Inter, sans-serif';
-    g.fillText(k, L + 30, ry); g.textAlign = 'right'; g.fillText(v, R - 30, ry); g.textAlign = 'left';
-    g.fillRect(L + 30, ry + 16, pw - 60, 2); ry += 58;
+  const gr = g.createLinearGradient(0, 0, 0, CH);
+  gr.addColorStop(0, '#0b0a0b'); gr.addColorStop(0.5, '#141216'); gr.addColorStop(1, '#070607');
+  g.fillStyle = gr; g.fillRect(0, 0, CW, CH);
+  wave(g, 'color');
+  crimpEnds(g, 'color');
+  // fin seal down the middle of the back
+  g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(SEAL, CH * 0.46, CW - SEAL * 2, CH * 0.08);
+  for (let x = SEAL; x < CW - SEAL; x += 9) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, CH * 0.46, 3, CH * 0.08); }
+  // directions
+  const x0 = SEAL + 70;
+  g.fillStyle = '#fff'; g.font = `italic 900 ${Math.round(CH * 0.16)}px Archivo, sans-serif`; g.fillText('ur mate', x0, CH * 0.24);
+  g.fillStyle = RED; g.beginPath(); g.arc(x0 + g.measureText('ur mate').width + 16, CH * 0.22, 9, 0, TAU); g.fill();
+  g.fillStyle = '#cfcfcf'; g.font = `500 ${Math.round(CH * 0.052)}px Inter, sans-serif`;
+  g.fillText('Tear at notch. Pour into 500 ml of cold water. Stir and drink.', x0, CH * 0.36);
+  // nutrition panel (placeholder values)
+  const px0 = CW * 0.42, pw = CW * 0.3, py = CH * 0.08, ph = CH * 0.34;
+  g.fillStyle = '#f2f2f2'; g.fillRect(px0, py, pw, ph);
+  g.fillStyle = '#111'; g.font = `900 ${Math.round(CH * 0.055)}px Archivo, sans-serif`; g.fillText('NUTRITION INFORMATION', px0 + 16, py + CH * 0.07);
+  g.font = `500 ${Math.round(CH * 0.035)}px Inter, sans-serif`;
+  [['Servings: 1  ·  Serving size: 7 g', ''], ['Energy', '42 kJ'], ['Sugars', '0 g'], ['Sodium', '500 mg'], ['Potassium', '200 mg'], ['Magnesium', '60 mg']].forEach(([k, v], i) => {
+    const y = py + CH * 0.12 + i * CH * 0.038;
+    g.fillText(k, px0 + 16, y); g.textAlign = 'right'; g.fillText(v, px0 + pw - 16, y); g.textAlign = 'left';
   });
-  g.font = '500 22px Inter, sans-serif';
-  g.fillText('Ingredients: sodium citrate, salt, potassium citrate, magnesium', L + 30, ry + 10);
-  g.fillText('citrate, citric acid, natural cola flavour, caramel colour, stevia.', L + 30, ry + 40);
-  y += ph + 70;
-  let bx = L;
-  g.fillStyle = '#efe9e2'; g.fillRect(L, y, 380, 170); g.fillStyle = '#111';
-  for (let i = 0; i < 64; i++) { const w = 2 + Math.floor(rand() * 4); if (rand() > 0.42) g.fillRect(bx + 20, y + 16, w, 118); bx += w + 1.6; if (bx > L + 340) break; }
-  g.font = '600 20px Inter, sans-serif'; g.fillText('5  012345  678906', L + 70, y + 158);
-  g.fillStyle = '#857c75'; g.font = '500 22px Inter, sans-serif';
-  g.fillText('CHAPTERS is a fictional brand.', L + 420, y + 40);
-  g.fillText('Design demo — not for sale.', L + 420, y + 72);
-  g.fillText('Store cool & dry. 1 sachet / day.', L + 420, y + 104);
+  // barcode + brand
+  const bx0 = CW * 0.76;
+  g.fillStyle = '#f2f2f2'; g.fillRect(bx0, CH * 0.1, CW * 0.11, CH * 0.3); g.fillStyle = '#111';
+  let bx = bx0 + 14;
+  for (let i = 0; i < 70 && bx < bx0 + CW * 0.11 - 16; i++) { const w = 2 + Math.floor(rand() * 4); if (rand() > 0.4) g.fillRect(bx, CH * 0.13, w, CH * 0.2); bx += w + 2; }
+  chaptersLogo(g, CW - SEAL - L(0.08), CH * 0.2, 0.45);
+  g.fillStyle = '#ddd'; g.font = `600 ${Math.round(CH * 0.04)}px Inter, sans-serif`; spaced(g, 'CHAPTERS AUSTRALIA', CW - SEAL - L(0.08), CH * 0.4, 3);
   return c;
 }
 
-/* film relief: knurled crimp seals, crinkles near the seals, faint lumps from the powder */
+/* film relief: crimp ridges across the width at both ends, glossy-film crinkles fanning from the seals */
 function filmNormal() {
-  const W = 512, H = Math.round(W * SACHET.h / SACHET.w);
+  const W = 1200, H = Math.round(W * SACHET.w / SACHET.h);
   const hf = new Float32Array(W * H);
-  const sealPx = (SACHET.seal / SACHET.h) * H;
-  for (let y = 0; y < H; y++) {
-    const inSeal = y < sealPx || y > H - sealPx;
-    for (let x = 0; x < W; x++) {
-      let h;
-      if (inSeal) h = 0.45 * (Math.sin((x / W) * TAU * 64) + Math.sin((y / H) * TAU * 200)) ;   // knurl
-      else {
-        const ny = Math.min(y - sealPx, H - sealPx - y) / (H * 0.5);
-        h = fbm(x / 60, y / 60, 3) * 0.35 + noise(x / 9, y / 9) * 0.05 * (1 - ny) + noise(x / 140, y / 140) * 0.3;
-      }
-      hf[y * W + x] = h;
+  const sealPx = (SACHET.seal / SACHET.h) * W;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const inSeal = x < sealPx || x > W - sealPx;
+    let h;
+    if (inSeal) h = 0.5 * Math.sin((x / W) * TAU * 260) + 0.12 * Math.sin((y / H) * TAU * 30);
+    else {
+      const nx = Math.min(x - sealPx, W - sealPx - x) / (W * 0.5);
+      h = fbm(x / 40, y / 40, 3) * 0.3 + noise(x / 7, y / 7) * 0.05 * (1 - nx) + noise(x / 120, y / 60) * 0.25;
     }
+    hf[y * W + x] = h;
   }
-  for (let i = 0; i < 52; i++) {                       // creases fanning out from the seals
-    const top = rand() < 0.5;
-    const x0 = rand() * W, y0 = top ? sealPx : H - sealPx;
-    const a = (rand() - 0.5) * 1.3, len = 25 + rand() * 110, s = (rand() < 0.5 ? -1 : 1) * (0.35 + rand() * 0.6);
-    const dx = Math.sin(a), dy = Math.cos(a) * (top ? 1 : -1);
+  for (let i = 0; i < 60; i++) {                       // creases fanning out from the end seals
+    const left = rand() < 0.5;
+    const x0 = left ? sealPx : W - sealPx, y0 = rand() * H;
+    const a = (rand() - 0.5) * 1.4, len = 15 + rand() * 70, s = (rand() < 0.5 ? -1 : 1) * (0.35 + rand() * 0.6);
+    const dx = Math.cos(a) * (left ? 1 : -1), dy = Math.sin(a);
     for (let t = 0; t < len; t++) {
-      const cx = x0 + dx * t, cy = y0 + dy * t, fade = Math.sin((t / len) * Math.PI) * (1 - t / len * 0.5);
-      for (let o = -4; o <= 4; o++) {
-        const xx = Math.round(cx + dy * o), yy = Math.round(cy - dx * o);
+      const cx = x0 + dx * t, cy = y0 + dy * t, fade = Math.sin((t / len) * Math.PI);
+      for (let o = -3; o <= 3; o++) {
+        const xx = Math.round(cx - dy * o), yy = Math.round(cy + dx * o);
         if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-        hf[yy * W + xx] += s * 0.5 * fade * Math.exp(-(o * o) / 5);
+        hf[yy * W + xx] += s * 0.5 * fade * Math.exp(-(o * o) / 4);
       }
     }
   }
-  return normalCanvas(hf, W, H, 2.2);
+  return normalCanvas(hf, W, H, 2.0);
 }
 
-/* zig-zag cut edges (top/bottom) and a ragged tear line; body and strip alpha are complementary */
+/* zig-zag cut ends and a ragged tear; body and strip alpha are complementary */
 function alphaCanvas(part) {
-  const W = 512, H = Math.round(W * SACHET.h / SACHET.w);
+  const W = 1200, H = Math.round(W * SACHET.w / SACHET.h);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  const tooth = 9, depth = 6;
-  const tearY = (SACHET.tearFromTop / SACHET.h) * H;
-  const jag = (x) => tearY + Math.sin(x * 0.11) * 1.5 + (noise(x * 0.09, 3.3) - 0.5) * 7 + (noise(x * 0.5, 7.1) - 0.5) * 3;
-  g.fillStyle = '#fff';
-  g.beginPath();
+  const tooth = 6, depth = 4;
+  const tearX = W - (SACHET.tearFromTop / SACHET.h) * W;
+  const jag = (y) => tearX + Math.sin(y * 0.2) * 1.2 + (noise(y * 0.16, 3.3) - 0.5) * 6 + (noise(y * 0.7, 7.1) - 0.5) * 2.5;
+  g.fillStyle = '#fff'; g.beginPath();
   if (part === 'body') {
-    g.moveTo(0, jag(0));
-    for (let x = 0; x <= W; x += 2) g.lineTo(x, jag(x));
-    for (let x = W; x >= -tooth; x -= tooth) { g.lineTo(x, H - depth); g.lineTo(x - tooth / 2, H); }
+    for (let y = 0; y <= H + tooth; y += tooth) { g.lineTo(depth, y); g.lineTo(0, y + tooth / 2); }
+    for (let y = H; y >= 0; y -= 2) g.lineTo(jag(y), y);
   } else {
-    g.moveTo(0, depth);
-    for (let x = 0; x <= W + tooth; x += tooth) { g.lineTo(x, depth); g.lineTo(x + tooth / 2, 0); }
-    for (let x = W; x >= 0; x -= 2) g.lineTo(x, jag(x));
+    for (let y = 0; y <= H; y += 2) g.lineTo(jag(y), y);
+    for (let y = H + tooth; y >= -tooth; y -= tooth) { g.lineTo(W - depth, y); g.lineTo(W, y - tooth / 2); }
   }
   g.closePath(); g.fill();
   return c;
@@ -242,37 +291,37 @@ function tex(canvas, color = true) {
   return t;
 }
 
-/* ------------------------------------------------------------------ sachet geometry */
-function bulge(x, y) {
-  const { w, h, seal, side, depth } = SACHET;
-  const xn = Math.min(1, Math.abs(x) / (w / 2 - side));
+/* ------------------------------------------------------------------ sachet geometry: a stick pack */
+function bulge(x, y, side = 1) {
+  const { w, h, seal, depth } = SACHET;
+  const xn = Math.min(1, Math.abs(x) / (w / 2));
   const yn = Math.min(1, Math.abs(y) / (h / 2 - seal));
-  const bx = Math.max(0, 1 - Math.pow(xn, 3.2));
-  const by = Math.max(0, 1 - Math.pow(yn, 5));
-  let z = depth * Math.sqrt(bx * by);
-  z *= 1 + (fbm(x * 7 + 3, y * 7 + 9, 3) - 0.5) * 0.3 + (-y / h) * 0.12;     // powder lumps, settled low
-  const crease = (1 - by) * bx;
-  z += 0.0035 * Math.sin(x * 46 + y * 9) * crease * (z > 0 ? 1 : 0);
-  return Math.max(0.0018, z);
+  const bx = Math.pow(Math.max(0, 1 - xn * xn), 0.42);          // folded long edges: round, no side seal
+  const by = Math.max(0, 1 - Math.pow(yn, 7));
+  let z = depth * bx * by;
+  z *= 1 + (fbm(x * 14 + 3, y * 6 + 9, 3) - 0.5) * 0.22 + (-y / h) * 0.1;
+  z += 0.002 * Math.sin(y * 70 + x * 20) * (1 - by) * bx;
+  if (side < 0) z += 0.0035 * Math.exp(-Math.pow(x / 0.012, 2)) * by;   // fin seal down the back
+  return Math.max(0.0016, z);
 }
 
 function panel(y0, y1, side, withOpen) {
   const { w, h } = SACHET;
   const yT = h / 2 - SACHET.tearFromTop;
-  const segY = Math.max(6, Math.round(((y1 - y0) / h) * 170));
-  const geo = new THREE.PlaneGeometry(w, y1 - y0, 72, segY);
+  const segY = Math.max(6, Math.round(((y1 - y0) / h) * 260));
+  const geo = new THREE.PlaneGeometry(w, y1 - y0, 40, segY);
   geo.translate(0, (y0 + y1) / 2, 0);
   const p = geo.attributes.position, uv = geo.attributes.uv;
   const open = withOpen ? new Float32Array(p.count * 3) : null;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i);
-    const z = bulge(x, y);
+    const z = bulge(x, y, side);
     p.setZ(i, z);
-    uv.setXY(i, x / w + 0.5, y / h + 0.5);
+    uv.setXY(i, y / h + 0.5, 0.5 - x / w);
     if (open) {
-      const xn = Math.min(1, Math.abs(x) / (w / 2 - SACHET.side));
-      const k = sstep(yT - 0.22, yT, y) * (1 - Math.pow(xn, 2.4));
-      open[i * 3] = x * (1 - 0.05 * k); open[i * 3 + 1] = y + 0.008 * k; open[i * 3 + 2] = z + 0.05 * k;
+      const xn = Math.min(1, Math.abs(x) / (w / 2));
+      const k = sstep(yT - 0.16, yT, y) * (1 - Math.pow(xn, 2.2));
+      open[i * 3] = x * (1 - 0.12 * k); open[i * 3 + 1] = y + 0.006 * k; open[i * 3 + 2] = z + 0.03 * k;
     }
   }
   if (side < 0) {
@@ -290,6 +339,7 @@ function panel(y0, y1, side, withOpen) {
 const SOFT = {
   uBend: { value: 0 }, uBendX: { value: 0 }, uTwist: { value: 0 }, uWave: { value: 0 }, uIdle: { value: 1 }, uEmpty: { value: 0 }, uTime: { value: 0 },
 };
+const HH = (SACHET.h / 2).toFixed(3), HW = (SACHET.w / 2).toFixed(3);
 function soften(mat, off = [0, 0]) {
   const uOff = { value: new THREE.Vector2(off[0], off[1]) };
   mat.onBeforeCompile = (sh) => {
@@ -299,17 +349,15 @@ function soften(mat, off = [0, 0]) {
         uniform float uBend, uBendX, uTwist, uWave, uIdle, uEmpty, uTime; uniform vec2 uOff;`)
       .replace('#include <project_vertex>', `{
         vec2 sp = transformed.xy + uOff;
-        float yn = sp.y / 0.6;
-        float xn = sp.x / 0.31;
-        // powder runs toward the mouth while pouring: the closed end goes slack and thin
+        float yn = sp.y / ${HH};
+        float xn = sp.x / ${HW};
         transformed.z *= 1.0 - uEmpty * smoothstep(0.25, -0.9, yn) * 0.72;
-        transformed.z += uEmpty * smoothstep(0.1, -0.95, yn) * sin(sp.x * 38.0 + yn * 9.0) * 0.004;
-        // flexible film: bend along the length and across, plus a travelling flutter wave
-        float z = uBend * (yn * yn - 0.35) * 0.1 + uBendX * (xn * xn - 0.3) * 0.035;
-        z += uWave * sin(yn * 5.5 - uTime * 8.0 + sp.x * 5.0) * 0.011 * (0.35 + abs(yn));
-        z += uIdle * sin(yn * 3.0 + uTime * 1.6 + xn) * 0.0035;
+        transformed.z += uEmpty * smoothstep(0.1, -0.95, yn) * sin(sp.x * 90.0 + yn * 12.0) * 0.003;
+        float z = uBend * (yn * yn - 0.35) * 0.12 + uBendX * (xn * xn - 0.3) * 0.015;
+        z += uWave * sin(yn * 6.5 - uTime * 8.0 + sp.x * 8.0) * 0.010 * (0.35 + abs(yn));
+        z += uIdle * sin(yn * 3.0 + uTime * 1.6 + xn) * 0.003;
         transformed.z += z;
-        float a = uTwist * yn * 0.32; float c = cos(a), s = sin(a);
+        float a = uTwist * yn * 0.45; float c = cos(a), s = sin(a);
         float nx = sp.x * c - transformed.z * s; float nz = sp.x * s + transformed.z * c;
         transformed.x = nx - uOff.x; transformed.z = nz;
       }
@@ -320,21 +368,20 @@ function soften(mat, off = [0, 0]) {
 }
 export const sachetSoft = SOFT;
 
-export function createSachet({ accent = COLA.accent } = {}) {
+export function createSachet() {
   const normal = tex(filmNormal(), false);
   const aBody = tex(alphaCanvas('body'), false), aStrip = tex(alphaCanvas('strip'), false);
   const front = new THREE.MeshPhysicalMaterial({
-    map: tex(drawFront('color', accent)),
-    roughnessMap: tex(drawFront('rough', accent), false),
-    metalnessMap: tex(drawFront('metal', accent), false),
-    normalMap: normal, normalScale: new THREE.Vector2(0.5, 0.5),
-    roughness: 1, metalness: 1, clearcoat: 0.25, clearcoatRoughness: 0.45,
-    sheen: 0.3, sheenRoughness: 0.55, sheenColor: new THREE.Color('#3a3036'),
+    map: tex(drawFront('color')),
+    roughnessMap: tex(drawFront('rough'), false),
+    metalnessMap: tex(drawFront('metal'), false),
+    normalMap: normal, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.08,       // glossy printed film
     alphaMap: aBody, alphaTest: 0.5,
   });
   const back = front.clone();
-  back.map = tex(drawBack(accent)); back.roughnessMap = null; back.metalnessMap = null; back.metalness = 0.15; back.roughness = 0.48;
-  const foil = new THREE.MeshStandardMaterial({ color: '#cfccca', metalness: 1, roughness: 0.28, side: THREE.BackSide, normalMap: normal, normalScale: new THREE.Vector2(1.2, 1.2), alphaMap: aBody, alphaTest: 0.5 });
+  back.map = tex(drawBack()); back.roughnessMap = null; back.metalnessMap = null; back.metalness = 0; back.roughness = 0.22;
+  const foil = new THREE.MeshStandardMaterial({ color: '#d4d1cf', metalness: 1, roughness: 0.25, side: THREE.BackSide, normalMap: normal, normalScale: new THREE.Vector2(1.2, 1.2), alphaMap: aBody, alphaTest: 0.5 });
   const yT0 = SACHET.h / 2 - SACHET.tearFromTop;
   [front, back, foil].forEach((m) => soften(m));
   const frontS = front.clone(); frontS.alphaMap = aStrip;
@@ -344,7 +391,7 @@ export function createSachet({ accent = COLA.accent } = {}) {
 
   const { h } = SACHET;
   const yTear = h / 2 - SACHET.tearFromTop;
-  const over = 0.014;
+  const over = 0.012;
   const group = new THREE.Group(); group.name = 'sachet';
   const mk = (geo, mat) => new THREE.Mesh(geo, mat);
 
@@ -352,10 +399,10 @@ export function createSachet({ accent = COLA.accent } = {}) {
   const body = new THREE.Group();
   const bodyMeshes = [mk(bodyF, front), mk(bodyB, back), mk(bodyF, foil), mk(bodyB, foil)];
   bodyMeshes.forEach((m) => { m.updateMorphTargets(); m.morphTargetInfluences[0] = 0; body.add(m); });
-  const heap = new THREE.Mesh(new THREE.PlaneGeometry(SACHET.w * 0.78, 0.07, 30, 6), new THREE.MeshStandardMaterial({ color: COLA.powder, roughness: 0.95 }));
-  heap.rotation.x = -Math.PI / 2; heap.position.set(0, yTear - 0.07, 0); heap.visible = false;
+  const heap = new THREE.Mesh(new THREE.PlaneGeometry(SACHET.w * 0.7, 0.05, 20, 6), new THREE.MeshStandardMaterial({ color: COLA.powder, roughness: 0.95 }));
+  heap.rotation.x = -Math.PI / 2; heap.position.set(0, yTear - 0.05, 0); heap.visible = false;
   const hp = heap.geometry.attributes.position;
-  for (let i = 0; i < hp.count; i++) hp.setZ(i, (noise(hp.getX(i) * 40 + 5, hp.getY(i) * 40) - 0.5) * 0.01);
+  for (let i = 0; i < hp.count; i++) hp.setZ(i, (noise(hp.getX(i) * 60 + 5, hp.getY(i) * 60) - 0.5) * 0.008);
   heap.geometry.computeVertexNormals();
   body.add(heap);
   group.add(body);
@@ -370,9 +417,8 @@ export function createSachet({ accent = COLA.accent } = {}) {
   group.add(pivot);
 
   const mouthLocal = new THREE.Vector3(0, yTear, 0);
-  const notchLocal = new THREE.Vector3(SACHET.w / 2 - 0.01, yTear, 0.02);
+  const notchLocal = new THREE.Vector3(SACHET.w / 2 - 0.005, yTear, 0.02);
 
-  /* t: 0 sealed → 1 strip gone. A damped spring, kicked by how fast the tear moves, makes it flutter. */
   let flutter = 0, fv = 0, lastT = 0;
   function setTear(t, time = 0, dt = 0.016) {
     t = THREE.MathUtils.clamp(t, 0, 1);
@@ -383,8 +429,8 @@ export function createSachet({ accent = COLA.accent } = {}) {
     }
     const e = t * t;
     const wob = flutter + Math.sin(time * 13) * 0.05 * Math.sin(Math.PI * t);
-    pivot.rotation.set(e * 1.3 + wob * 0.7, e * 0.6 + wob * 0.3, -t * 0.55 - e * 0.5 + wob * 0.3);
-    pivot.position.set(-SACHET.w / 2 + e * 0.35, yTear + t * 0.12 + e * 0.55, e * 0.45);
+    pivot.rotation.set(e * 1.3 + wob * 0.7, e * 0.6 + wob * 0.3, -t * 0.7 - e * 0.5 + wob * 0.3);
+    pivot.position.set(-SACHET.w / 2 + e * 0.3, yTear + t * 0.1 + e * 0.5, e * 0.4);
     const s = 1 - THREE.MathUtils.smoothstep(t, 0.72, 1);
     pivot.scale.setScalar(Math.max(0.0001, s));
     pivot.visible = s > 0.002;
