@@ -6,6 +6,11 @@ import * as THREE from 'three';
 import { COLA, GLASS, createSachet, createGlass, sachetSoft } from './sachet3d.js';
 import { createBackdrop, createFloor, createDust } from './backdrop.js';
 import { createHud } from './hud.js';
+import { EffectComposer } from './vendor/postprocessing/EffectComposer.js';
+import { RenderPass } from './vendor/postprocessing/RenderPass.js';
+import { ShaderPass } from './vendor/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './vendor/postprocessing/OutputPass.js';
 
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -115,6 +120,30 @@ async function buildScene() {
   const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 120);
   scene.add(camera);
 
+  /* camera finish: bloom on highlights, slight lens fringing toward the edges, film grain, vignette */
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: lowEnd ? 0 : 4 }));
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.42, 0.55, 0.78);
+  composer.addPass(bloom);
+  const lens = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) }, uCA: { value: 0.0035 }, uGrain: { value: 0.028 }, uVig: { value: 0.32 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+      uniform sampler2D tDiffuse; uniform float uTime, uCA, uGrain, uVig; uniform vec2 uRes; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec2 d = vUv - 0.5; float r2 = dot(d, d);
+        vec2 o = d * uCA * r2 * 4.0;
+        vec3 c = vec3(texture2D(tDiffuse, vUv + o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - o).b);
+        float g = h(vUv * uRes + fract(uTime * 7.0) * 100.0) - 0.5;
+        c += g * uGrain * (0.4 + dot(c, vec3(0.33)));
+        c *= 1.0 - uVig * smoothstep(0.25, 0.95, sqrt(r2) * 1.25);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  composer.addPass(lens);
+  composer.addPass(new OutputPass());
+
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(studioEnvironment(), 0.02).texture;
   scene.add(new THREE.HemisphereLight('#fff1e6', '#1a1010', 0.7));
@@ -145,49 +174,76 @@ async function buildScene() {
   const pointScale = () => (renderer.getPixelRatio() * innerHeight) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const seeded = (n) => { const g = new THREE.BufferGeometry(); const s = new Float32Array(n * 4); for (let i = 0; i < s.length; i++) s[i] = Math.random(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(s, 4)); return g; };
 
-  /* powder: slow-motion ballistic stream in loose clumps, crystal glints, grains sink into the water */
-  const NP = lowEnd ? 6000 : 11000;
+  /* powder — modelled on frame-by-frame reference of real sachet pours:
+     grains leave a pinched mouth in PULSES (the hand rocks and taps the stick), fall as a narrow column
+     under real gravity in 10× slow motion (glass = 12 cm → g ≈ 82 units/s²), separate as they accelerate,
+     glow when backlit, then float briefly and sink. Each grain starts where the mouth WAS when it was
+     released, so the pulses visibly travel down the stream. */
+  const NP = lowEnd ? 7000 : 14000;
+  const ROCK_W = Math.PI * 2 * 0.75, TAP_F = 0.9;
   const powderMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uMouth: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0, -1, 0) }, uTarget: { value: new THREE.Vector3() }, uRad: { value: 0.2 }, uTime: { value: 0 }, uPour: { value: 0 }, uScale: { value: 600 }, uColor: { value: new THREE.Color(COLA.powder) } },
+    uniforms: {
+      uMouth: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0, -1, 0) }, uPerp: { value: new THREE.Vector3() }, uSide: { value: new THREE.Vector3(1, 0, 0) },
+      uRockA: { value: 0 }, uRockW: { value: ROCK_W }, uTapF: { value: TAP_F }, uSurfY: { value: 0.7 }, uCenter: { value: new THREE.Vector2() }, uRad: { value: 0.3 },
+      uTime: { value: 0 }, uPour: { value: 0 }, uScale: { value: 600 }, uColor: { value: new THREE.Color(COLA.powder) }, uBack: { value: new THREE.Color('#ffc98a') },
+      uSlow: { value: 0.1 }, uG: { value: 82 }, uCamPos: { value: new THREE.Vector3() }, uLightDir: { value: new THREE.Vector3(0.2, 0.5, -1).normalize() },
+    },
     vertexShader: /* glsl */`
-      attribute vec4 aSeed; uniform vec3 uMouth, uDir, uTarget; uniform float uTime, uPour, uScale, uRad;
-      varying float vA; varying float vShade; varying float vGlint; varying float vSunk;
+      attribute vec4 aSeed;
+      uniform vec3 uMouth, uDir, uPerp, uSide, uCamPos, uLightDir; uniform vec2 uCenter;
+      uniform float uRockA, uRockW, uTapF, uSurfY, uRad, uTime, uPour, uScale, uSlow, uG;
+      varying float vA; varying float vShade; varying float vGlint; varying float vSunk; varying float vBack;
+      float rock(float t){ return uRockA * sin(uRockW * t); }
+      float tapImp(float t){ return exp(-fract(t * uTapF) * 9.0); }
+      float rate(float t){
+        float r = max(sin(uRockW * t - 0.7), 0.0);
+        return uPour * (0.12 + 0.75 * r * r + 0.95 * tapImp(t));
+      }
       void main(){
-        float clump = floor(aSeed.w * 90.0) / 90.0;
-        float life = fract(clump + aSeed.x * 0.04 + uTime * 0.085);
-        float on = step(aSeed.x, uPour) * step(0.02, uPour);
-        float T = life * 1.3;                                   // 0..1 flight, 1..1.3 sinking
-        float p = min(T, 1.0);
-        vec3 jit = vec3(aSeed.y, aSeed.z, fract(aSeed.w * 7.3)) - 0.5;
-        vec3 start = uMouth + uDir * 0.015 + jit * vec3(0.05, 0.015, 0.03);
-        float ang = fract(clump * 13.7) * 6.2831 + aSeed.y * 0.6;
-        float rr = sqrt(fract(clump * 7.1)) * uRad * 0.5 + aSeed.z * 0.03;
-        vec3 end = uTarget + vec3(cos(ang) * rr, 0.0, sin(ang) * rr);
-        // leaves the mouth along its direction, then gravity takes over (quadratic fall)
-        vec3 v0 = uDir * 0.3;
-        vec3 pos = mix(start + v0 * p * (1.0 - p), end, p * p * 0.35 + p * 0.65);
-        pos.y = mix(start.y + max(v0.y, 0.0) * p * (1.0 - p), end.y, p * p);
-        pos.xz += jit.xz * 0.07 * p * p;
-        pos.x += sin(uTime * 0.7 + aSeed.z * 20.0) * 0.01 * p;
-        float sink = max(T - 1.0, 0.0) / 0.3;
-        pos.y -= sink * (0.05 + aSeed.y * 0.12);
-        pos.xz += jit.xz * sink * 0.12;
+        float P = 2.4;
+        float slot = floor(aSeed.w * 160.0);                         // clumps share a birth slot
+        float phase = fract(slot * 0.61803 + aSeed.x * 0.018);
+        float age = fract(phase + uTime / P) * P;
+        float tb = uTime - age;
+        float on = step(aSeed.y, rate(tb)) * step(0.02, uPour);
+        vec3 start = uMouth + uPerp * (rock(tb) - rock(uTime));
+        start += uSide * (aSeed.z - 0.5) * 0.045 + uDir * aSeed.x * 0.01;
+        float tau = age * uSlow;
+        vec3 v0 = uDir * (0.5 + aSeed.x * 0.9) + vec3(aSeed.z - 0.5, 0.0, fract(aSeed.w * 9.13) - 0.5) * 0.22;
+        float h = max(start.y - uSurfY, 0.01);
+        float T = (v0.y + sqrt(v0.y * v0.y + 2.0 * uG * h)) / uG;
+        float tf = min(tau, T);
+        vec3 pos = start + v0 * tf;
+        pos.y -= 0.5 * uG * tf * tf;
+        float k = tf / max(T, 1e-3);
+        pos.xz += vec2(sin(uTime * 1.3 + aSeed.z * 40.0), cos(uTime * 1.1 + aSeed.y * 40.0)) * 0.005 * k;
+        float sink = max(tau - T, 0.0) / 0.1;
+        float sk = min(sink, 1.0);
+        if (sink > 0.0) {
+          vec2 rel = pos.xz - uCenter; float rl = length(rel);
+          if (rl > uRad * 0.92) pos.xz = uCenter + rel / rl * uRad * 0.92;
+          pos.y = uSurfY + 0.002 - sk * sk * (0.03 + aSeed.y * 0.12);
+          pos.xz += (vec2(aSeed.z, aSeed.x) - 0.5) * 0.05 * sk;
+        }
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = (0.0032 + aSeed.z * 0.0055) * uScale / -mv.z;
-        vA = on * smoothstep(0.0, 0.03, p) * (1.0 - smoothstep(0.4, 1.0, sink));
-        vSunk = sink; vShade = aSeed.y;
-        vGlint = step(0.93, fract(aSeed.z * 31.0 + uTime * (0.6 + aSeed.y)));
+        gl_PointSize = (0.0026 + aSeed.z * 0.005) * (fract(aSeed.w * 31.0) > 0.93 ? 1.8 : 1.0) * uScale / -mv.z;
+        vA = on * smoothstep(0.0, 0.004, tau) * (1.0 - smoothstep(0.35, 1.0, sink));
+        vSunk = sk; vShade = aSeed.y;
+        vGlint = step(0.9, fract(aSeed.z * 31.0 + uTime * (0.8 + aSeed.y)));
+        vec3 vd = normalize(pos - uCamPos);
+        vBack = pow(max(dot(vd, -uLightDir), 0.0), 3.0);           // forward scattering: backlit grains glow
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uColor; varying float vA; varying float vShade; varying float vGlint; varying float vSunk;
+      uniform vec3 uColor, uBack; varying float vA; varying float vShade; varying float vGlint; varying float vSunk; varying float vBack;
       void main(){
         vec2 d = gl_PointCoord - 0.5; float r = dot(d, d);
         if (r > 0.25 || vA < 0.01) discard;
-        vec3 c = uColor * (0.65 + vShade * 0.6);
-        c = mix(c, vec3(0.35, 0.12, 0.05), vSunk * 0.8);
-        c += vec3(1.0, 0.95, 0.9) * vGlint * (1.0 - vSunk) * 1.4;
+        vec3 c = uColor * (0.55 + vShade * 0.7);
+        c += uBack * (0.35 + vBack * 1.4) * (1.0 - vSunk);
+        c = mix(c, vec3(0.32, 0.11, 0.04), vSunk * 0.85);
+        c += vec3(1.0, 0.95, 0.88) * vGlint * (1.0 - vSunk) * 1.6;
         gl_FragColor = vec4(c, vA * (1.0 - r * 3.0));
         #include <colorspace_fragment>
       }`,
@@ -200,24 +256,33 @@ async function buildScene() {
   const NC = lowEnd ? 2600 : 4200;
   const innerMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uCloud: { value: 0 }, uFizz: { value: 0 }, uTop: { value: 0.7 }, uBase: { value: GLASS.base }, uR0: { value: GLASS.r0 - GLASS.wall }, uR1: { value: GLASS.r1 - GLASS.wall }, uH: { value: GLASS.H }, uScale: { value: 600 }, uCol: { value: new THREE.Color('#4a1a0a') }, uFoam: { value: new THREE.Color(COLA.foam) }, uImpact: { value: new THREE.Vector2() } },
+    uniforms: { uTime: { value: 0 }, uCloud: { value: 0 }, uFizz: { value: 0 }, uTop: { value: 0.7 }, uBase: { value: GLASS.base }, uR0: { value: GLASS.r0 - GLASS.wall }, uR1: { value: GLASS.r1 - GLASS.wall }, uH: { value: GLASS.H }, uScale: { value: 600 }, uCol: { value: new THREE.Color('#4a1a0a') }, uFoam: { value: new THREE.Color(COLA.foam) }, uImpact: { value: new THREE.Vector2() }, uRaft: { value: 0 }, uPowder: { value: new THREE.Color(COLA.powder) } },
     vertexShader: /* glsl */`
-      attribute vec4 aSeed; uniform float uTime, uCloud, uFizz, uTop, uBase, uR0, uR1, uH, uScale; uniform vec2 uImpact;
-      varying float vA; varying float vKind;
+      attribute vec4 aSeed; uniform float uTime, uCloud, uFizz, uTop, uBase, uR0, uR1, uH, uScale, uRaft; uniform vec2 uImpact;
+      varying float vA; varying float vKind; varying float vRaft;
       float rAt(float y){ return mix(uR0, uR1, y / uH); }
       void main(){
         float kind = aSeed.w < 0.45 ? 0.0 : (aSeed.w < 0.8 ? 1.0 : (aSeed.w < 0.92 ? 2.0 : 3.0));
         float h = uTop - uBase;
         vec3 pos; float size;
-        if (kind < 0.5) {                       // plume: billows sink from the impact and curl outward
-          float t = fract(aSeed.y + uTime * 0.06);
-          float y = uTop - 0.02 - t * h * 0.95;
-          float spread = (0.15 + t * 0.85) * rAt(y) * 0.85 * sqrt(aSeed.x);
-          float a = aSeed.z * 6.2831 + t * 3.0 + uTime * 0.2;
-          vec2 c = uImpact * (1.0 - t);
+        if (kind < 0.5 && aSeed.x < 0.28) {     // floating raft of powder on the surface, as in the reference
+          float a = aSeed.z * 6.2831; float rr = sqrt(aSeed.y) * (0.03 + 0.09 * uRaft);
+          pos = vec3(uImpact.x + cos(a) * rr, uTop + 0.004, uImpact.y + sin(a) * rr * 0.9);
+          size = 0.006 + fract(aSeed.w * 17.0) * 0.016;
+          vA = uRaft * 0.85;
+          kind = 2.0;                             // drawn like foam, tinted powder
+        } else if (kind < 0.5) {                // fingers: dense coloured streams sinking from the raft, widening and curling
+          float id = floor(aSeed.z * 7.0);
+          float t = fract(aSeed.y + uTime * (0.045 + id * 0.004));
+          float y = uTop - 0.015 - t * h * 0.96;
+          float fa = id * 0.897 * 6.2831 / 7.0 + 0.4;
+          vec2 off = vec2(cos(fa), sin(fa)) * (0.02 + 0.05 * fract(id * 0.37)) * (0.4 + t);
+          float spread = 0.006 + t * t * 0.1 * rAt(y) * 3.0 * (0.3 + aSeed.x);
+          float a = aSeed.x * 40.0 + t * 4.0 + uTime * 0.25;
+          vec2 c = uImpact * (1.0 - t * 0.7) + off + vec2(sin(t * 6.0 + id), cos(t * 5.0 + id)) * 0.02 * t;
           pos = vec3(c.x + cos(a) * spread, y, c.y + sin(a) * spread);
-          size = 0.03 + t * 0.09 * (0.5 + aSeed.x);
-          vA = uCloud * 0.16 * sin(3.1416 * t) * (0.5 + aSeed.x);
+          size = 0.012 + t * 0.08 * (0.4 + aSeed.x);
+          vA = uCloud * 0.2 * sin(3.1416 * min(1.0, t * 1.4)) * (0.5 + aSeed.x);
         } else if (kind < 1.5) {                // fizz: bubbles accelerate and grow as they rise
           float t = fract(aSeed.y + uTime * (0.05 + aSeed.x * 0.08));
           float tt = t * t * 0.6 + t * 0.4;
@@ -241,18 +306,18 @@ async function buildScene() {
           size = 0.003 + aSeed.z * 0.006;
           vA = uFizz * 0.7;
         }
-        vKind = kind;
+        vKind = kind; vRaft = (aSeed.w < 0.45 && aSeed.x < 0.28) ? 1.0 : 0.0;
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = size * uScale / -mv.z;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol, uFoam; varying float vA; varying float vKind;
+      uniform vec3 uCol, uFoam, uPowder; varying float vA; varying float vKind; varying float vRaft;
       void main(){
         vec2 d = gl_PointCoord - 0.5; float r = length(d);
         if (r > 0.5 || vA < 0.004) discard;
         if (vKind < 0.5) gl_FragColor = vec4(uCol, vA * smoothstep(0.5, 0.0, r));
-        else if (vKind > 1.5 && vKind < 2.5) gl_FragColor = vec4(uFoam, vA * smoothstep(0.5, 0.2, r));
+        else if (vKind > 1.5 && vKind < 2.5) gl_FragColor = vec4(mix(uFoam, uPowder * 0.8, vRaft), vA * smoothstep(0.5, 0.2, r));
         else {
           float ring = smoothstep(0.5, 0.38, r) * (0.3 + 0.7 * smoothstep(0.18, 0.42, r));
           float spec = smoothstep(0.14, 0.0, length(d - vec2(-0.14, 0.14)));
@@ -430,6 +495,7 @@ async function buildScene() {
   const SPRING = ['sx', 'sy', 'sz', 'rx', 'ry', 'rz'];
   const sv0 = Object.fromEntries(SPRING.map((k) => [k, 0]));       // spring velocities
   const prev = { rx: 0, ry: 0, rz: 0, sx: 0, sy: 0 };
+  const faceN = new THREE.Vector3(), sideV = new THREE.Vector3(), centerV = new THREE.Vector3();
   const soft = { bend: 0, bendV: 0, bx: 0, bxV: 0, twist: 0, twistV: 0, wave: 0 };
   const photoPair = [0, 0];
 
@@ -437,6 +503,9 @@ async function buildScene() {
     const w = innerWidth, h = innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile() ? 1.5 : 1.75));
     renderer.setSize(w, h, false);
+    composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
+    bloom.resolution.set(w / 2, h / 2);
+    lens.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
     camera.aspect = w / h;
     camera.fov = w < h ? 46 : 35;
     camera.updateProjectionMatrix();
@@ -492,17 +561,21 @@ async function buildScene() {
     const sv = Math.max(0.0001, cur.ss);
     spinA += cur.spin * dt * calm;
     if (cur.spin < 0.05) spinA += (Math.round(spinA / (Math.PI * 2)) * Math.PI * 2 - spinA) * k * 0.5;
-    const tapPhase = (time * 0.9) % 1;
+    const tapPhase = (time * TAP_F) % 1;
     const tap = cur.pour > 0.1 && calm ? Math.sin(tapPhase * 60) * Math.exp(-tapPhase * 10) * 0.035 * Math.min(1, cur.pour * 2) : 0;
     sachet.group.position.set(cur.sx, cur.sy + Math.sin(time * 0.9) * 0.025 * calm + tap * 0.3, cur.sz);
-    sachet.group.rotation.set(cur.rx, cur.ry + spinA, cur.rz + Math.sin(time * 0.6) * 0.02 * calm + tap);
+    const rockA = calm ? 0.09 * THREE.MathUtils.smoothstep(cur.pour, 0.05, 0.4) : 0;
+    const rockNow = rockA * Math.sin(ROCK_W * time);
+    sachet.group.rotation.set(cur.rx, cur.ry + spinA, cur.rz + Math.sin(time * 0.6) * 0.02 * calm + tap + rockNow);
     sachet.group.scale.setScalar(sv);
     sachet.group.visible = sv > 0.002;
     sachet.setTear(cur.tear, time, dt);
     /* soft film: motion bends it (inertia), spin twists it, speed makes it flutter; it empties as it pours */
     if (dt > 0) {
       const wz = (cur.rz - prev.rz) / dt, wx = (cur.rx - prev.rx) / dt, wy = (cur.ry - prev.ry) / dt, vy = (cur.sy - prev.sy) / dt, vx = (cur.sx - prev.sx) / dt;
-      const tgtBend = THREE.MathUtils.clamp(-wz * 0.35 - wx * 0.5 + vy * 0.25 + tap * 9, -1.2, 1.2);
+      faceN.set(0, 0, 1).applyQuaternion(sachet.group.quaternion);
+      const sag = -faceN.y * 0.55;                                    // the film droops under its own weight
+      const tgtBend = THREE.MathUtils.clamp(-wz * 0.35 - wx * 0.5 + vy * 0.25 + tap * 9 + sag, -1.2, 1.2);
       const tgtBx = THREE.MathUtils.clamp(-vx * 0.4 + wy * 0.08, -1, 1);
       const tgtTw = THREE.MathUtils.clamp(wy * 0.12 + wz * 0.08, -1, 1);
       soft.bendV += ((tgtBend - soft.bend) * 70 - soft.bendV * 5) * dt; soft.bend += soft.bendV * dt;
@@ -538,20 +611,26 @@ async function buildScene() {
     const surf = glass.surfaceY();
     const pu = powderMat.uniforms;
     pu.uMouth.value.copy(mouth); pu.uDir.value.copy(mouthDir);
-    pu.uTarget.value.set(cur.gx, glass.group.position.y + surf, 0);
+    centerV.setFromMatrixPosition(sachet.group.matrixWorld);
+    faceN.set(0, 0, 1).applyQuaternion(sachet.group.quaternion);
+    pu.uPerp.value.copy(faceN).cross(tmpV.copy(mouth).sub(centerV));      // mouth velocity per radian of rock
+    pu.uSide.value.set(1, 0, 0).applyQuaternion(sachet.group.quaternion);
+    pu.uRockA.value = rockA; pu.uSurfY.value = glass.group.position.y + glass.surfaceY();
+    pu.uCenter.value.set(cur.gx, 0); pu.uCamPos.value.copy(camera.position);
     pu.uRad.value = glass.innerRadius(surf);
     pu.uPour.value = cur.pour; pu.uTime.value = time;
     powder.visible = cur.pour > 0.02;
 
     /* water surface: rings spread from where the powder lands */
-    const impactX = THREE.MathUtils.clamp((mouth.x - cur.gx) * 0.35, -0.15, 0.15), impactZ = THREE.MathUtils.clamp(mouth.z * 0.35, -0.15, 0.15);
+    const impactX = THREE.MathUtils.clamp(mouth.x - cur.gx, -0.18, 0.18), impactZ = THREE.MathUtils.clamp(mouth.z, -0.18, 0.18);
     glass.setRipple(time, impactX, impactZ, Math.min(1, cur.pour * 1.4), 0.3 + cur.fizz * 0.4);
 
     const iu = innerMat.uniforms;
     iu.uTime.value = time; iu.uTop.value = surf;
     iu.uCloud.value = Math.sin(Math.PI * Math.min(1, cur.mix)) * Math.min(1, cur.pour * 3 + 0.4);
     iu.uFizz.value = cur.fizz; iu.uImpact.value.set(impactX, impactZ);
-    inner.visible = glass.waterGroup.visible && (iu.uCloud.value > 0.01 || cur.fizz > 0.01);
+    iu.uRaft.value = Math.min(1, cur.pour * 2.5) * Math.pow(1 - Math.min(1, cur.mix), 0.6);
+    inner.visible = glass.waterGroup.visible && (iu.uCloud.value > 0.01 || cur.fizz > 0.01 || iu.uRaft.value > 0.01);
 
     /* burst */
     const b = cur.burst;
@@ -642,7 +721,9 @@ async function buildScene() {
     du.uTime.value = time; du.uFocusD.value = camD; du.uCenter.value.copy(target); du.uCol.value.copy(mood.beam);
     du.uAmt.value = 1 - photoAmt * 0.6;
 
-    renderer.render(scene, camera);
+    lens.uniforms.uTime.value = time;
+    bloom.strength = 0.42 + flash * 1.2;
+    composer.render();
     requestAnimationFrame(frame);
   }
 

@@ -17,10 +17,14 @@ Pose is exact when the section's centre is at the viewport centre (same rule as 
 - Run: `python3 -m http.server 5174` (5173 is PRIMO). Phone: http://<Mac LAN IP>:5174
 - Check JS: `node --check` is unavailable on this Mac (no node); test with Playwright in `/tmp/pwvenv` (`/tmp/chap/shots.py W H tag [indices]` screenshots every stop; set `chapters.settle = true` to skip pose damping).
 
+## Pour reference (v4)
+Motion modelled on frame-stepped stock previews (Storyblocks, watermarked, reference only, not shipped): a torn foil sachet held 15–60° below horizontal, rocked/tapped so powder leaves in pulses as a narrow column; contents float as a raft then sink in fingers. Powder uses real ballistics in 10× slow motion (glass = 12 cm → g ≈ 82 units/s²); each grain starts where the mouth was at release.
+
 ## Rules / gotchas
 - Transmission can't see other transmissive objects: the glass is a transparent Fresnel shell, the WATER is the transmissive mesh. Don't make the glass transmissive again.
 - Reflections come from the custom dark softbox `studioEnvironment()` in main.js; RoomEnvironment washed the liquid out grey.
 - Backdrop (studio + photos) is drawn inside WebGL so the water refracts it.
+- Rendering goes through EffectComposer (vendor/postprocessing): RenderPass → UnrealBloom → lens (fringing, grain, vignette) → OutputPass (tone mapping). Use `composer.render()`, not `renderer.render()`.
 - Headless SwiftShader runs ~3 fps: wait ≥3 s per screenshot or text/flip animations look missing.
 - Keep reduced-motion, no-WebGL fallback, 390px mobile, zero console errors, no horizontal overflow.
 - CHAPTERS is fictional: keep the footer disclaimer; the join form sends nothing.
