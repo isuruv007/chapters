@@ -29,6 +29,9 @@ Burst droplets are one continuous JS simulation (SP/SV arrays: burst velocity �
 ## Pacing (v8)
 `PACE` in main.js plays tear/burst/rain/gather at fixed speeds (units per second) instead of following scroll; `chapters.isBusy()` is true while one is playing and snap.js holds forward steps until it finishes (backward always allowed). Burst: glass trembles, then CSS `--shx/--shy` screen shake + camera jolt/roll. Pour reverted to a still, steep sachet with a steady stream + soft haze particles (no rocking/taps).
 
+## Three-act reversal (v10)
+In `frame`, everything after the pose loop draws from `V` (a copy of `cur`), which the reversal overrides while `gather` plays (paced 0.15/s ≈ 6.7 s): A 0–0.30 rain/mist/shards rebuild the glass of cola; B 0.35–0.72 sachet hangs open over the glass, powder shader runs with negative time so grains rise into the mouth, cola clears; C 0.75–0.96 sachet turns upright to the Inside pose, glass sinks, strip returns and seals. Rain: only drops with `keep` (~30%) respawn; terminal speed 0.09–0.2.
+
 ## Rules / gotchas
 - Transmission can't see other transmissive objects: the glass is a transparent Fresnel shell, the WATER is the transmissive mesh. Don't make the glass transmissive again.
 - Reflections come from the custom dark softbox `studioEnvironment()` in main.js; RoomEnvironment washed the liquid out grey.
