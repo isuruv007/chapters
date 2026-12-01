@@ -23,8 +23,8 @@ if (!reduced && window.Lenis) lenis = new Lenis({ lerp: 0.085, smoothWheel: true
 window.chapters = { lenis };
 
 /* ------------------------------------------------------------------ poses */
-const KEYS = ['camT', 'camY', 'camD', 'lookX', 'lookY', 'offX', 'sx', 'sy', 'sz', 'rx', 'ry', 'rz', 'ss', 'tear', 'pour', 'mix', 'gs', 'gx', 'fill', 'burst', 'drift', 'gather', 'photo', 'fizz', 'spin', 'mood'];
-const DEFAULT = { camT: 0, camY: 0.08, camD: 3, lookX: 0, lookY: 1.6, offX: 0, sx: 0, sy: 1.6, sz: 0, rx: 0, ry: 0, rz: 0, ss: 1, tear: 0, pour: 0, mix: 0, gs: 0, gx: 0, fill: 0.72, burst: 0, drift: 0, gather: 0, photo: 0, fizz: 0, spin: 0, mood: 0 };
+const KEYS = ['camT', 'camY', 'camD', 'lookX', 'lookY', 'offX', 'sx', 'sy', 'sz', 'rx', 'ry', 'rz', 'ss', 'tear', 'pour', 'mix', 'gs', 'gx', 'fill', 'burst', 'drift', 'gather', 'photo', 'fizz', 'spin', 'mood', 'orbit'];
+const DEFAULT = { camT: 0, camY: 0.08, camD: 3, lookX: 0, lookY: 1.6, offX: 0, sx: 0, sy: 1.6, sz: 0, rx: 0, ry: 0, rz: 0, ss: 1, tear: 0, pour: 0, mix: 0, gs: 0, gx: 0, fill: 0.72, burst: 0, drift: 0, gather: 0, photo: 0, fizz: 0, spin: 0, mood: 0, orbit: 0 };
 
 const hud = createHud({ go: (i) => (window.chapters.snap ? window.chapters.snap.go(i) : lenis ? lenis.scrollTo(anchors[i].y, { duration: 1.4 }) : scrollTo(0, anchors[i].y)) });
 
@@ -491,7 +491,7 @@ async function buildScene() {
   const target = new THREE.Vector3(), mouth = new THREE.Vector3(), mouthDir = new THREE.Vector3(), tmpV = new THREE.Vector3(), gatherT = new THREE.Vector3(), localGather = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), vel = new THREE.Vector3(), proj = new THREE.Vector3(), focusV = new THREE.Vector2();
   const cCaus = new THREE.Color(), cClear = new THREE.Color('#d8f0ff'), cAmber = new THREE.Color('#ff8a3a');
-  let last = performance.now(), time = 0, intro = 0, spinA = 0, photoF = 0;
+  let last = performance.now(), time = 0, intro = 0, spinA = 0, photoF = 0, orbitA = 0, zoomPh = 0, baseFov = 35;
   const SPRING = ['sx', 'sy', 'sz', 'rx', 'ry', 'rz'];
   const sv0 = Object.fromEntries(SPRING.map((k) => [k, 0]));       // spring velocities
   const prev = { rx: 0, ry: 0, rz: 0, sx: 0, sy: 0 };
@@ -507,7 +507,7 @@ async function buildScene() {
     bloom.resolution.set(w / 2, h / 2);
     lens.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
     camera.aspect = w / h;
-    camera.fov = w < h ? 46 : 35;
+    baseFov = camera.fov = w < h ? 46 : 35;
     camera.updateProjectionMatrix();
     backdrop.mat.uniforms.uView.value = w / h;
     backdrop.mat.uniforms.uSide.value = w >= 820 ? 1 : 0;
@@ -547,8 +547,19 @@ async function buildScene() {
     const calm = reduced ? 0 : 1;
 
     /* camera */
-    const camT = cur.camT + Math.sin(time * 0.17) * 0.04 * calm;
-    const camD = cur.camD * (1 + (1 - ie) * 0.35);
+    /* the pour is an endless revolving shot: the camera orbits on its own while `orbit` is on, and
+       unwinds to the nearest full turn when you scroll away so it hands back to the story seamlessly */
+    const ow = calm ? THREE.MathUtils.clamp(cur.orbit, 0, 1) : 0;
+    orbitA += dt * 0.26 * ow;
+    if (ow < 0.05) orbitA += (Math.round(orbitA / (Math.PI * 2)) * Math.PI * 2 - orbitA) * Math.min(1, dt * 2.2);
+    zoomPh += dt * 0.11 * ow;
+    const camT = cur.camT + orbitA + Math.sin(time * 0.17) * 0.04 * calm;
+    // dolly-zoom breathing: the lens widens while the camera moves in by exactly the amount that keeps
+    // the subject the same size — the space behind it stretches, so it feels like a push-in that never lands
+    const fovNow = baseFov + ow * (4 + 4 * Math.sin(time * 0.32));
+    if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); const sc = pointScale(); [powderMat, innerMat, sparkMat, dust.mat, mistMat].forEach((m) => (m.uniforms.uScale.value = sc)); }
+    const dolly = Math.tan(THREE.MathUtils.degToRad(baseFov / 2)) / Math.tan(THREE.MathUtils.degToRad(fovNow / 2));
+    const camD = cur.camD * dolly * (1 + (1 - ie) * 0.35);
     target.set(cur.lookX, cur.lookY, 0);
     camera.position.set(target.x + Math.sin(camT) * camD, target.y + cur.camY * camD, target.z + Math.cos(camT) * camD);
     camera.lookAt(target);
@@ -699,6 +710,7 @@ async function buildScene() {
     const mood = backdrop.setMood(cur.mood);
     const bu = backdrop.mat.uniforms;
     bu.uTime.value = time; bu.uPan.value = camT; bu.uFlash.value = flash;
+    bu.uZoom.value = zoomPh; bu.uZoomAmt.value = ow * (1 - photoAmt);
     bu.uFocus.value.lerp(focusV.set(fx, fy), 0.08); bu.uFocusAmt.value += (fAmt - bu.uFocusAmt.value) * 0.08;
     tmpV.set(cur.lookX, 0, 0).project(camera); bu.uHorizon.value = THREE.MathUtils.clamp(tmpV.y * 0.5 + 0.5, -0.5, 1.5);
     rim.intensity = 6 + flash * 80;
@@ -719,6 +731,7 @@ async function buildScene() {
 
     const du = dust.mat.uniforms;
     du.uTime.value = time; du.uFocusD.value = camD; du.uCenter.value.copy(target); du.uCol.value.copy(mood.beam);
+    camera.getWorldDirection(du.uFwd.value); du.uFlow.value = ow;
     du.uAmt.value = 1 - photoAmt * 0.6;
 
     lens.uniforms.uTime.value = time;

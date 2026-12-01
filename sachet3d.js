@@ -549,7 +549,7 @@ export function createGlass() {
     envMapIntensity: 0.4, specularIntensity: 0.7,
   });
   const surfMat = waterMat.clone();
-  surfMat.envMapIntensity = 1.1; surfMat.specularIntensity = 1;
+  surfMat.envMapIntensity = 0.45; surfMat.specularIntensity = 0.8;
   const ripple = { uTime: { value: 0 }, uImpact: { value: new THREE.Vector3() }, uAmb: { value: 0.3 }, uR: { value: 0.3 } };
   surfMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, ripple);

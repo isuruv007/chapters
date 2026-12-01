@@ -34,12 +34,12 @@ export function createBackdrop(accent) {
       uAspA: { value: 1.5 }, uAspB: { value: 1.5 }, uView: { value: 1.6 }, uTime: { value: 0 }, uPan: { value: 0 },
       uHaze: { value: new THREE.Color() }, uBeam: { value: new THREE.Color() }, uAccent: { value: new THREE.Color(accent) },
       uFlash: { value: 0 }, uFocus: { value: new THREE.Vector2(0.5, 0.5) }, uFocusAmt: { value: 0 }, uSide: { value: 1 }, uHorizon: { value: 0.3 },
-      uWater: { value: 0 }, uWaterCol: { value: new THREE.Color('#bfe9ff') }, uEnergy: { value: 0 }, uLive: { value: 1 },
+      uWater: { value: 0 }, uWaterCol: { value: new THREE.Color('#bfe9ff') }, uEnergy: { value: 0 }, uLive: { value: 1 }, uZoom: { value: 0 }, uZoomAmt: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`,
     fragmentShader: /* glsl */`
       varying vec2 vUv;
-      uniform sampler2D tA, tB; uniform float uHasA, uHasB, uF, uAspA, uAspB, uView, uTime, uPan, uFlash, uFocusAmt, uSide, uHorizon, uWater, uEnergy, uLive;
+      uniform sampler2D tA, tB; uniform float uHasA, uHasB, uF, uAspA, uAspB, uView, uTime, uPan, uFlash, uFocusAmt, uSide, uHorizon, uWater, uEnergy, uLive, uZoom, uZoomAmt;
       uniform vec3 uHaze, uBeam, uAccent, uWaterCol; uniform vec2 uFocus;
       ${NOISE}
       float beam(vec2 p, vec2 o, float ang, float w){
@@ -101,6 +101,24 @@ export function createBackdrop(accent) {
         float t = uTime;
         float sm = fbm(q * 1.2 + vec2(t * 0.025, t * 0.012));
         float sm2 = fbm(q * 2.6 + sm * 1.6 - vec2(t * 0.04, -t * 0.01));
+        // endless push-in (Shepard zoom): three copies of the haze, each growing 4× over its life and
+        // cross-fading, so the background zooms toward you forever without ever repeating visibly
+        float zb = 0.0;
+        if (uZoomAmt > 0.001) {
+          vec3 acc = vec3(0.0);
+          vec2 zc = p - vec2((uFocus.x - 0.5) * uView, uFocus.y - 0.5) * 0.6;
+          for (int k = 0; k < 3; k++) {
+            float f = fract(uZoom + float(k) / 3.0);
+            float sc = exp2(f * 2.0);
+            float w = sin(3.14159 * f); w *= w;
+            vec2 zp = zc / sc + float(k) * 7.31 + vec2(uPan * 0.3, 0.0);
+            float a = fbm(zp * 1.6 + t * 0.01);
+            float b2 = fbm(zp * 3.4 + a * 1.6);
+            acc += w * vec3(a, b2, bokeh(zp * 1.3, t, 0.0));
+          }
+          acc /= 1.5;
+          sm = mix(sm, acc.x, uZoomAmt); sm2 = mix(sm2, acc.y, uZoomAmt); zb = acc.z;
+        }
         vec3 c = mix(vec3(0.010, 0.009, 0.010), uHaze * 0.42, smoothstep(1.25, 0.0, length(p * vec2(0.8, 1.0))));
         float b1 = beam(p, vec2(-0.55 * uView * 0.5 - sin(uPan) * 0.25, 0.62), -0.38 + sin(t * 0.11) * 0.08, 0.16);
         float b2 = beam(p, vec2(0.5 * uView * 0.5 - sin(uPan) * 0.25, 0.66), 0.42 + sin(t * 0.09 + 2.0) * 0.07, 0.12);
@@ -113,7 +131,12 @@ export function createBackdrop(accent) {
         c += uBeam * (b1 * 0.12 + b2 * 0.08) * uLive;                 // stronger, more visible beams
         c += uBeam * sweep(p, t) * 0.07 * (0.5 + sm2) * uLive;
         c += mix(uBeam, vec3(1.0), 0.5) * strobe(p, t) * 0.22 * uLive;
-        c += uBeam * bokeh(p, t, 1.0 + uWater * 2.0) * 0.035 * uLive;
+        c += uBeam * mix(bokeh(p, t, 1.0 + uWater * 2.0), zb * 1.4, uZoomAmt) * 0.035 * uLive;
+        // faint radial speed streaks flowing outward
+        vec2 zc2 = p - vec2((uFocus.x - 0.5) * uView, uFocus.y - 0.5) * 0.6;
+        float ang = atan(zc2.y, zc2.x);
+        float streak = pow(vnoise(vec2(ang * 9.0, length(zc2) * 1.5 - uZoom * 3.0)), 6.0) * smoothstep(0.15, 0.9, length(zc2));
+        c += uBeam * streak * 0.06 * uZoomAmt * uLive;
         // during the pour: rippling caustics + god rays through the water on the wall behind
         vec2 wp = p - vec2((uFocus.x - 0.5) * uView, 0.05);
         float wc = wallCaustic(wp + vec2(uPan * 0.3, 0.0), t * 0.9);
@@ -263,21 +286,25 @@ export function createDust(count = 320) {
   geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uScale: { value: 600 }, uFocusD: { value: 3 }, uCol: { value: new THREE.Color('#ffd9c0') }, uCenter: { value: new THREE.Vector3(0, 1, 0) }, uAmt: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uScale: { value: 600 }, uFocusD: { value: 3 }, uCol: { value: new THREE.Color('#ffd9c0') }, uCenter: { value: new THREE.Vector3(0, 1, 0) }, uAmt: { value: 1 }, uFwd: { value: new THREE.Vector3(0, 0, -1) }, uFlow: { value: 0 } },
     vertexShader: /* glsl */`
-      attribute vec4 aSeed; uniform float uTime, uScale, uFocusD; uniform vec3 uCenter;
+      attribute vec4 aSeed; uniform float uTime, uScale, uFocusD, uFlow; uniform vec3 uCenter, uFwd;
       varying float vA; varying float vBlur;
       void main(){
         vec3 p = uCenter + (aSeed.xyz - 0.5) * vec3(7.0, 4.5, 6.0);
         p += vec3(sin(uTime * 0.07 + aSeed.w * 40.0), sin(uTime * 0.05 + aSeed.x * 30.0) * 0.6 + uTime * 0.01, cos(uTime * 0.06 + aSeed.y * 30.0)) * 0.35;
         p.y = uCenter.y - 2.0 + mod(p.y - uCenter.y + 2.0, 4.5);
+        // forward flow: motes stream toward the lens (wrapping), selling a push-in that never arrives
+        float fl = fract(aSeed.w * 7.13 + uTime * 0.07);
+        p -= uFwd * (fl - 0.5) * 7.0 * uFlow;
+        float flowFade = mix(1.0, sin(3.1416 * fl), uFlow);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         float d = -mv.z;
         float blur = clamp(abs(d - uFocusD) / uFocusD, 0.0, 1.5);
         vBlur = blur;
         gl_PointSize = (0.006 + blur * 0.05) * (0.5 + aSeed.w) * uScale / d;
-        vA = (0.5 + 0.5 * sin(uTime * (0.5 + aSeed.z) + aSeed.w * 20.0)) / (1.0 + blur * 6.0);
+        vA = flowFade * (0.5 + 0.5 * sin(uTime * (0.5 + aSeed.z) + aSeed.w * 20.0)) / (1.0 + blur * 6.0);
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uCol; uniform float uAmt; varying float vA; varying float vBlur;

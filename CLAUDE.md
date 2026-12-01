@@ -20,6 +20,9 @@ Pose is exact when the section's centre is at the viewport centre (same rule as 
 ## Pour reference (v4)
 Motion modelled on frame-stepped stock previews (Storyblocks, watermarked, reference only, not shipped): a torn foil sachet held 15–60° below horizontal, rocked/tapped so powder leaves in pulses as a narrow column; contents float as a raft then sink in fingers. Powder uses real ballistics in 10× slow motion (glass = 12 cm → g ≈ 82 units/s²); each grain starts where the mouth was at release.
 
+## Endless pour (v6)
+Pose key `orbit` (0..1) on the two pour stops: camera orbits on its own (time-driven), unwinding to the nearest full turn when `orbit` drops so it hands back to the scroll poses. Approach illusion without moving closer: Shepard-zoom haze/bokeh in backdrop.js (`uZoom`, `uZoomAmt`), dust streaming toward the lens (`uFwd`, `uFlow`), and dolly-zoom breathing (FOV widens while camD shrinks to keep the subject the same size).
+
 ## Rules / gotchas
 - Transmission can't see other transmissive objects: the glass is a transparent Fresnel shell, the WATER is the transmissive mesh. Don't make the glass transmissive again.
 - Reflections come from the custom dark softbox `studioEnvironment()` in main.js; RoomEnvironment washed the liquid out grey.
