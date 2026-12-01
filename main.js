@@ -23,8 +23,8 @@ if (!reduced && window.Lenis) lenis = new Lenis({ lerp: 0.085, smoothWheel: true
 window.chapters = { lenis };
 
 /* ------------------------------------------------------------------ poses */
-const KEYS = ['camT', 'camY', 'camD', 'lookX', 'lookY', 'offX', 'sx', 'sy', 'sz', 'rx', 'ry', 'rz', 'ss', 'tear', 'pour', 'mix', 'gs', 'gx', 'fill', 'burst', 'drift', 'gather', 'photo', 'fizz', 'spin', 'mood', 'orbit'];
-const DEFAULT = { camT: 0, camY: 0.08, camD: 3, lookX: 0, lookY: 1.6, offX: 0, sx: 0, sy: 1.6, sz: 0, rx: 0, ry: 0, rz: 0, ss: 1, tear: 0, pour: 0, mix: 0, gs: 0, gx: 0, fill: 0.72, burst: 0, drift: 0, gather: 0, photo: 0, fizz: 0, spin: 0, mood: 0, orbit: 0 };
+const KEYS = ['camT', 'camY', 'camD', 'lookX', 'lookY', 'offX', 'sx', 'sy', 'sz', 'rx', 'ry', 'rz', 'ss', 'tear', 'pour', 'mix', 'gs', 'gx', 'fill', 'burst', 'drift', 'gather', 'photo', 'fizz', 'spin', 'mood', 'orbit', 'rain'];
+const DEFAULT = { camT: 0, camY: 0.08, camD: 3, lookX: 0, lookY: 1.6, offX: 0, sx: 0, sy: 1.6, sz: 0, rx: 0, ry: 0, rz: 0, ss: 1, tear: 0, pour: 0, mix: 0, gs: 0, gx: 0, fill: 0.72, burst: 0, drift: 0, gather: 0, photo: 0, fizz: 0, spin: 0, mood: 0, orbit: 0, rain: 0 };
 
 const hud = createHud({ go: (i) => (window.chapters.snap ? window.chapters.snap.go(i) : lenis ? lenis.scrollTo(anchors[i].y, { duration: 1.4 }) : scrollTo(0, anchors[i].y)) });
 
@@ -168,6 +168,10 @@ async function buildScene() {
   /* product */
   const sachet = createSachet();
   scene.add(sachet.group);
+  // bright seam that flashes as the strip re-seals the top
+  const sealLine = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.018), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd2b8').multiplyScalar(3), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  sealLine.position.copy(sachet.mouthLocal); sealLine.position.z = 0.045; sealLine.visible = false;
+  sachet.group.add(sealLine);
   const glass = createGlass();
   scene.add(glass.group);
 
@@ -331,7 +335,7 @@ async function buildScene() {
   glass.group.add(inner);
 
   /* burst: cola droplets (ballistic, wobbling, stretched by speed) + sparks with glass glitter + shockwave */
-  const ND = lowEnd ? 500 : 950;
+  const ND = lowEnd ? 700 : 1500;
   const dropMat = new THREE.MeshPhysicalMaterial({ color: '#3a0f05', roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 1, envMapIntensity: 1.7, sheen: 0.4, sheenColor: new THREE.Color(COLA.accent) });
   const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), dropMat, ND);
   drops.frustumCulled = false;
@@ -344,6 +348,7 @@ async function buildScene() {
       home: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r),
       vel: new THREE.Vector3((Math.cos(a) + (Math.random() - 0.5) * 0.8) * sp, (0.4 + Math.random() * 1.4) * sp * 0.7, (Math.sin(a) + (Math.random() - 0.5) * 0.8) * sp * 0.8),
       size: 0.007 + Math.pow(Math.random(), 2.4) * 0.05, ph: Math.random() * 6.28, wob: 5 + Math.random() * 6,
+      rx: (Math.random() - 0.5) * 7, rz: -0.4 - Math.random() * 2.6, rainV: 0.9 + Math.random() * 1.4,
     });
   }
   scene.add(drops);
@@ -409,9 +414,9 @@ async function buildScene() {
   /* fine cola mist: thousands of tiny droplets that hang in the air after the burst */
   const mistMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uB: { value: 0 }, uDrift: { value: 0 }, uG: { value: 0 }, uTime: { value: 0 }, uOrigin: { value: new THREE.Vector3(0, 0.45, 0) }, uTarget: { value: new THREE.Vector3() }, uScale: { value: 600 } },
+    uniforms: { uB: { value: 0 }, uDrift: { value: 0 }, uG: { value: 0 }, uTime: { value: 0 }, uOrigin: { value: new THREE.Vector3(0, 0.45, 0) }, uTarget: { value: new THREE.Vector3() }, uScale: { value: 600 }, uRain: { value: 0 }, uRainC: { value: new THREE.Vector3() } },
     vertexShader: /* glsl */`
-      attribute vec4 aSeed; uniform float uB, uDrift, uG, uTime, uScale; uniform vec3 uOrigin, uTarget;
+      attribute vec4 aSeed; uniform float uB, uDrift, uG, uTime, uScale, uRain; uniform vec3 uOrigin, uTarget, uRainC;
       varying float vA; varying float vLit;
       void main(){
         float th = aSeed.x * 6.2831, ph = acos(2.0 * aSeed.y - 1.0);
@@ -422,6 +427,12 @@ async function buildScene() {
         pos.y -= 0.35 * min(t, 1.0) * min(t, 1.0) * (0.3 + aSeed.w);
         pos += vec3(sin(uTime * 0.4 + aSeed.w * 50.0), sin(uTime * 0.3 + aSeed.x * 40.0), cos(uTime * 0.35 + aSeed.y * 40.0)) * 0.12 * e;
         float g = uG * uG * (3.0 - 2.0 * uG);
+        // drizzle: the mist drifts down endlessly with the rain
+        float fall = (0.5 + aSeed.w * 0.9) * uTime + aSeed.x * 20.0;
+        float ry = uRainC.y + 3.0 - mod(fall, 6.0);
+        vec3 rp = vec3(uRainC.x + (aSeed.x - 0.5) * 7.0 + (ry - uRainC.y) * 0.12, ry, (aSeed.y - 0.5) * 5.0);
+        float rr = uRain * uRain * (3.0 - 2.0 * uRain);
+        pos = mix(pos, rp, rr);
         pos = mix(pos, uTarget + (aSeed.xyz - 0.5) * 0.2 * (1.0 - g), g);
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -495,6 +506,7 @@ async function buildScene() {
   const SPRING = ['sx', 'sy', 'sz', 'rx', 'ry', 'rz'];
   const sv0 = Object.fromEntries(SPRING.map((k) => [k, 0]));       // spring velocities
   const prev = { rx: 0, ry: 0, rz: 0, sx: 0, sy: 0 };
+  const rainP = new THREE.Vector3(), rainVel = new THREE.Vector3();
   const faceN = new THREE.Vector3(), sideV = new THREE.Vector3(), centerV = new THREE.Vector3();
   const soft = { bend: 0, bendV: 0, bx: 0, bxV: 0, twist: 0, twistV: 0, wave: 0 };
   const photoPair = [0, 0];
@@ -569,7 +581,12 @@ async function buildScene() {
 
     /* sachet: float, slow spin, little taps while pouring */
     const g = cur.gather;
-    const sv = Math.max(0.0001, cur.ss);
+    /* reversal into "Everything, in one stick": the sachet reappears OPEN (mouth up) first, the rain and
+       mist pour back into its mouth, then the torn strip flies back and seals the top with a flash */
+    const rev = cur.burst > 0.5 && g > 0.001 && g < 0.999;
+    const sv = rev ? Math.max(0.0001, cur.ss, 0.9 * THREE.MathUtils.smoothstep(g, 0.0, 0.3)) : Math.max(0.0001, cur.ss);
+    const tearNow = rev ? 1 - THREE.MathUtils.smoothstep(g, 0.72, 0.96) : cur.tear;
+    const sealFlash = cur.burst > 0.5 ? Math.exp(-Math.pow((g - 0.965) / 0.025, 2)) : 0;
     spinA += cur.spin * dt * calm;
     if (cur.spin < 0.05) spinA += (Math.round(spinA / (Math.PI * 2)) * Math.PI * 2 - spinA) * k * 0.5;
     const tapPhase = (time * TAP_F) % 1;
@@ -578,9 +595,10 @@ async function buildScene() {
     const rockA = calm ? 0.09 * THREE.MathUtils.smoothstep(cur.pour, 0.05, 0.4) : 0;
     const rockNow = rockA * Math.sin(ROCK_W * time);
     sachet.group.rotation.set(cur.rx, cur.ry + spinA, cur.rz + Math.sin(time * 0.6) * 0.02 * calm + tap + rockNow);
-    sachet.group.scale.setScalar(sv);
+    sachet.group.scale.setScalar(sv * (1 + sealFlash * 0.035));
     sachet.group.visible = sv > 0.002;
-    sachet.setTear(cur.tear, time, dt);
+    sachet.setTear(tearNow, time, dt);
+    sealLine.material.opacity = sealFlash; sealLine.visible = sealFlash > 0.01;
     /* soft film: motion bends it (inertia), spin twists it, speed makes it flutter; it empties as it pours */
     if (dt > 0) {
       const wz = (cur.rz - prev.rz) / dt, wx = (cur.rx - prev.rx) / dt, wy = (cur.ry - prev.ry) / dt, vy = (cur.sy - prev.sy) / dt, vx = (cur.sx - prev.sx) / dt;
@@ -610,9 +628,14 @@ async function buildScene() {
     glass.setMix(cur.mix);
     sachet.group.updateMatrixWorld(true);
     glass.group.updateMatrixWorld(true);
-    gatherT.set(cur.sx, cur.sy, cur.sz);
+    // everything returns INTO the mouth, a little above it
+    if (cur.burst > 0.5) { gatherT.copy(sachet.mouthLocal); gatherT.y += 0.04; sachet.group.localToWorld(gatherT); }
+    else gatherT.set(cur.sx, cur.sy, cur.sz);
     localGather.copy(gatherT); glass.group.worldToLocal(localGather);
     glass.setShatter(cur.burst, cur.drift, g, localGather, time);
+    // once the rain starts the glass shards fall away out of frame
+    const R = THREE.MathUtils.clamp(cur.rain, 0, 1);
+    if (R > 0.001) glass.shardGroup.children.forEach((m) => { m.position.y -= R * R * 4; m.scale.multiplyScalar(Math.max(0.0001, 1 - R)); });
     const shardsOn = cur.burst > 0.0015 && g < 0.999;
     glass.group.visible = cur.gs > 0.02 || shardsOn;
 
@@ -659,12 +682,23 @@ async function buildScene() {
         tmpV.y -= 0.6 * tg * tg;
         tmpV.y += Math.sin(time * 0.7 + d.ph) * 0.05 * e;
         tmpV.x += cur.gx;
-        tmpV.lerp(gatherT, gE);
         vel.copy(d.vel); vel.y -= 1.2 * tg;
-        const sz = d.size * (0.35 + 0.65 * Math.min(1, b * 4)) * (1 - gE);
-        const wob = 1 + Math.sin(time * d.wob + d.ph) * 0.12 * (1 - speedK);
+        let stretch = 1 + speedK * 1.8;
+        if (R > 0.001) {
+          // electrolyte rain: endless slow-motion fall through a volume around the camera's target, slight wind
+          const span = 6;
+          const fall = d.rainV * time + d.ph * 3;
+          const ry = target.y + span / 2 - (((fall % span) + span) % span);
+          rainP.set(d.rx + (ry - target.y) * 0.12, 0, d.rz).applyAxisAngle(up, camT); rainP.x += target.x; rainP.y = ry; rainP.z += target.z;   // volume sits beyond the target, away from the lens
+          tmpV.lerp(rainP, R * R * (3 - 2 * R));
+          vel.lerp(rainVel.set(0.12 * d.rainV, -d.rainV, 0), R);
+          stretch = THREE.MathUtils.lerp(stretch, 1 + d.rainV * 0.45, R);
+        }
+        tmpV.lerp(gatherT, gE);
+        const sz = d.size * (0.35 + 0.65 * Math.min(1, b * 4)) * (1 - R * 0.35) * (1 - gE * gE);
+        const wob = 1 + Math.sin(time * d.wob + d.ph) * 0.12 * (1 - speedK) * (1 - R);
         q.setFromUnitVectors(up, vel.normalize());
-        s3.set(sz * wob, (sz * (1 + speedK * 1.8)) / wob, sz * wob);
+        s3.set(sz * wob, (sz * stretch) / wob, sz * wob);
         m4.compose(tmpV, q, s3);
         drops.setMatrixAt(i, m4);
       }
@@ -680,10 +714,10 @@ async function buildScene() {
     wave.quaternion.copy(camera.quaternion);
     const mu = mistMat.uniforms;
     mist.visible = b > 0.002 && g < 0.999;
-    mu.uB.value = b; mu.uDrift.value = cur.drift; mu.uG.value = g; mu.uTime.value = time;
+    mu.uB.value = b; mu.uDrift.value = cur.drift; mu.uG.value = g; mu.uTime.value = time; mu.uRain.value = R; mu.uRainC.value.copy(target);
     mu.uOrigin.value.set(cur.gx, 0.45, 0); mu.uTarget.value.copy(gatherT);
     const stU = streakMat.uniforms;
-    const flow = THREE.MathUtils.smoothstep(b, 0.75, 1) * (1 - g);
+    const flow = THREE.MathUtils.smoothstep(b, 0.75, 1) * (1 - g) * (1 - R * 0.6);
     streaks.visible = b > 0.002 && g < 0.999;
     stU.uB.value = b; stU.uFlow.value = flow; stU.uG.value = g; stU.uTime.value = time;
     stU.uOrigin.value.set(cur.gx, 0.45, 0);
